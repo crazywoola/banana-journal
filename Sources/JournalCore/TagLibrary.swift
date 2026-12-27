@@ -155,7 +155,7 @@ public struct TagLibrary: Sendable {
     // Compile once for a full-library pass. Stop a URL before a closing backtick,
     // and don't scan past another opening bracket in an unfinished link label.
     private static let tokenPattern = try! NSRegularExpression(
-        pattern: #"\[\[[^\[\]\r\n]*\]\]|!?\[[^\[\]\r\n]*\]\([^\r\n)]*\)|(?i:https?://|www\.)[^\s\x60]+|\x60+|[#＃]([\p{L}\p{N}_][\p{L}\p{N}\p{M}_\-/]*)"#
+        pattern: #"\[\[[^\[\]\r\n]*\]\]|!?\[[^\[\]\r\n]*\]\((?:[^()\\\r\n]|\\[^\r\n]|\([^()\r\n]*\))*\)|(?i:https?://|www\.)[^\s\x60]+|[#＃]([\p{L}\p{N}_][\p{L}\p{N}\p{M}_\-/]*)"#
     )
 
     /// Keep original string indices. A stripped copy cannot be used for edits around
@@ -163,42 +163,18 @@ public struct TagLibrary: Sendable {
     private static func markers(in text: String) -> [(name: String, range: Range<String.Index>)] {
         guard text.utf8.contains(UInt8(ascii: "#")) || text.unicodeScalars.contains("＃") else { return [] }
         var result = [(String, Range<String.Index>)]()
-        var fence: (Character, Int)?
-        var code = 0
+        var code = text.markdownCodeRanges[...]
         for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-            let body = line.drop(while: \.isWhitespace)
-            if let (marker, length) = fence {
-                let run = body.prefix { $0 == marker }
-                if run.count >= length && body[run.endIndex...].allSatisfy(\.isWhitespace) { fence = nil }
-                continue
-            }
-            if body.isEmpty { code = 0; continue }
-            if let marker = body.first, marker == "~" || marker == "\u{60}" {
-                let length = body.prefix { $0 == marker }.count
-                if length >= 3 {
-                    fence = (marker, length)
-                    code = 0
-                    continue
-                }
-            }
-            if line.hasPrefix("    ") || line.hasPrefix("\t") { continue }
-            guard line.utf8.contains(UInt8(ascii: "#")) || line.utf8.contains(UInt8(ascii: "`")) ||
-                    line.unicodeScalars.contains("＃") else { continue }
+            guard line.utf8.contains(UInt8(ascii: "#")) || line.unicodeScalars.contains("＃") else { continue }
             // Bridge only this line to UTF-16. Resolve offsets against the original
             // Substring so edits keep the source indices, including after emoji.
             let lineRange = NSRange(location: 0, length: line.utf16.count)
             for match in tokenPattern.matches(in: String(line), range: lineRange) {
                 guard let range = Range(match.range, in: line) else { continue }
-                let token = text[range]
+                while let span = code.first, span.upperBound <= range.lowerBound { code = code.dropFirst() }
+                guard code.first?.overlaps(range) != true,
+                      let name = Range(match.range(at: 1), in: line) else { continue }
                 let before = line[..<range.lowerBound]
-                if token.first == "\u{60}" {
-                    if code == token.count { code = 0 }
-                    else if code == 0 && before.reversed().prefix(while: { $0 == "\\" }).count.isMultiple(of: 2) {
-                        code = token.count
-                    }
-                    continue
-                }
-                guard code == 0, let name = Range(match.range(at: 1), in: line) else { continue }
                 if let prior = before.last, prior.isLetter || prior.isNumber || prior == "_" { continue }
                 guard before.reversed().prefix(while: { $0 == "\\" }).count.isMultiple(of: 2) else { continue }
                 result.append((String(text[name]), range))

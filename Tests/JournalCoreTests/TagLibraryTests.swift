@@ -136,4 +136,19 @@ final class TagLibraryTests: XCTestCase {
         XCTAssertEqual(result.map(\.id), source.map(\.id))
         XCTAssertEqual(result.last?.text, "#项目/编号1199 [[同名]]")
     }
+
+    func testUnpairedTicksCannotHideSubsequentTags() throws {
+        let rows = [note("输入一个 ` 字符 #可见\r\n``#示例`` #下文")]
+        XCTAssertEqual(rows[0].tags, ["可见", "下文"])
+        let changed = try TagLibrary(entries: rows).applying(.removeTag, to: "下文", current: rows)
+        XCTAssertEqual(changed[0].text, "输入一个 ` 字符 #可见\r\n``#示例``")
+    }
+
+    func testRemovingTagKeepsNestedParenthesesInMarkdownLink() throws {
+        let link = "[参考](https://example.org/Topic_(area)#章节)"
+        let rows = [note(link + " #章节")]
+        let changed = try TagLibrary(entries: rows).applying(.removeTag, to: "章节", current: rows)
+        XCTAssertEqual(changed[0].text, link)
+        XCTAssertTrue(changed[0].tags.isEmpty)
+    }
 }

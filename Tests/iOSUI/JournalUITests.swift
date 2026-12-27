@@ -202,6 +202,51 @@ final class JournalUITests: XCTestCase {
     }
 
     @MainActor
+    func testProviderChoiceAndLocalCredentials() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        editor.tap()
+        editor.typeText("Morning light")
+        app.buttons["save-entry"].tap()
+        app.buttons["整理建议"].tap()
+        app.buttons["关联洞察"].tap()
+        let configure = app.buttons["设置 API 密钥"]
+        XCTAssertTrue(configure.waitForExistence(timeout: 6))
+        configure.tap()
+        XCTAssertTrue(app.buttons["DeepSeek"].waitForExistence(timeout: 5))
+        app.buttons["DeepSeek"].tap()
+        let models = app.buttons["insight.models"].firstMatch
+        XCTAssertTrue(models.waitForExistence(timeout: 4))
+        models.tap()
+        app.buttons["deepseek-v4-pro"].firstMatch.tap()
+        let secure = app.secureTextFields.firstMatch
+        secure.tap()
+        secure.typeText("sk-" + UUID().uuidString)
+        app.buttons["保存密钥"].tap()
+        let send = app.buttons["insight.send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        XCTAssertTrue(send.label.contains("DeepSeek"))
+        // No requests. Switching providers must not reuse the other provider's key.
+        app.buttons["关闭"].firstMatch.tap()
+        app.buttons["关闭"].firstMatch.tap()
+        app.buttons["设置与导入"].tap()
+        app.buttons["关联洞察"].tap()
+        XCTAssertTrue(app.buttons["移除密钥"].waitForExistence(timeout: 5))
+        XCTAssertTrue(models.label.contains("deepseek-v4-pro"))
+        app.buttons["OpenAI"].tap()
+        XCTAssertFalse(app.buttons["移除密钥"].exists)
+        XCTAssertFalse(app.buttons["获取模型"].isEnabled)
+        app.buttons["DeepSeek"].tap()
+        app.buttons["移除密钥"].tap()
+        app.buttons["移除密钥"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["iCloud 备份"].waitForExistence(timeout: 4))
+    }
+
+    @MainActor
     func testBulkTagTrashAndRestore() {
         continueAfterFailure = false
         let app = XCUIApplication()

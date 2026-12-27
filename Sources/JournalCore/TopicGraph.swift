@@ -1,45 +1,81 @@
 import Foundation
 
 extension String {
-    /// Ignore fenced examples (both Markdown fence styles) and inline code spans.
-    var outsideCode: String {
-        // Fast path for ordinary prose without backticks or tilde fences.
-        guard utf8.contains(UInt8(ascii: "`")) || utf8.contains(UInt8(ascii: "~")) else { return self }
-        var fence: (marker: Character, length: Int)?
-        var lines: [String] = []
+    /// One scanner for tag edits, graph links, references and suggestions.
+    /// Return indices into the original text so edits don't shift around emoji
+    /// or multiline code. An unmatched backtick is ordinary punctuation.
+    var markdownCodeRanges: [Range<String.Index>] {
+        guard utf8.contains(96) || utf8.contains(126) || utf8.contains(9) || contains("    ") else { return [] }
+        var ranges = [Range<String.Index>]()
+        var fence: (start: String.Index, marker: Substring)?
+        var ticks: [(span: Substring, escaped: Bool)] = []
+
+        func finishParagraph() {
+            guard !ticks.isEmpty else { return }
+            // Pair each run with the next run of exactly the same length. A
+            // reverse pass avoids rescanning a long paragraph of mismatched runs.
+            var next = [Int: Int]()
+            var ends = [Int: Int]()
+            for i in ticks.indices.reversed() {
+                let length = ticks[i].span.count
+                if !ticks[i].escaped { ends[i] = next[length] }
+                next[length] = i
+            }
+            var i = 0
+            while i < ticks.count {
+                if let end = ends[i] {
+                    ranges.append(ticks[i].span.startIndex..<ticks[end].span.endIndex)
+                    i = end + 1
+                } else { i += 1 }
+            }
+            ticks.removeAll(keepingCapacity: true)
+        }
+
         for line in split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-            let content = line.drop(while: \.isWhitespace)
             if let open = fence {
-                let run = content.prefix { $0 == open.marker }
-                if run.count >= open.length && content.dropFirst(run.count).allSatisfy(\.isWhitespace) {
+                if MarkdownPreview.closes(line, fence: open.marker) {
+                    ranges.append(open.start..<line.endIndex)
                     fence = nil
                 }
                 continue
             }
-            if let marker = content.first, marker == "`" || marker == "~" {
-                let run = content.prefix { $0 == marker }
-                if run.count >= 3 {
-                    fence = (marker, run.count)
-                    continue
-                }
+            let content = line.drop(while: \.isWhitespace)
+            if content.isEmpty { finishParagraph(); continue }
+            if line.hasPrefix("    ") || line.hasPrefix("\t") {
+                finishParagraph()
+                ranges.append(line.startIndex..<line.endIndex)
+                continue
             }
-
+            if let mark = MarkdownPreview.openingFence(content) {
+                finishParagraph()
+                fence = (line.startIndex, mark)
+                continue
+            }
             var rest = line
-            var visible = ""
             while let start = rest.firstIndex(of: "`") {
-                visible += rest[..<start]
-                let ticks = rest[start...].prefix { $0 == "`" }
-                rest = rest[ticks.endIndex...]
-                guard let end = rest.range(of: ticks) else {
-                    visible += ticks
-                    break
-                }
-                visible += " "
-                rest = rest[end.upperBound...]
+                let span = rest[start...].prefix { $0 == "`" }
+                let slashes = rest[..<start].reversed().prefix { $0 == "\\" }
+                ticks.append((span, !slashes.count.isMultiple(of: 2)))
+                rest = rest[span.endIndex...]
             }
-            lines.append(visible + rest)
         }
-        return lines.joined(separator: "\n")
+        finishParagraph()
+        if let fence { ranges.append(fence.start..<endIndex) }
+        return ranges
+    }
+
+    var outsideCode: String {
+        let hidden = markdownCodeRanges
+        guard !hidden.isEmpty else { return self }
+        var visible = ""
+        var cursor = startIndex
+        for range in hidden {
+            visible += self[cursor..<range.lowerBound]
+            visible += self[range].contains(where: \.isNewline) ? "\n" : " "
+            cursor = range.upperBound
+        }
+        visible += self[cursor...]
+        return visible
     }
 }
 

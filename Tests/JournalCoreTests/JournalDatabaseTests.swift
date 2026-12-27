@@ -140,4 +140,16 @@ final class JournalDatabaseTests: XCTestCase {
         }
         XCTAssertEqual(try Data(contentsOf: external), data)
     }
+
+    func testIncrementalIndexRechecksCacheAfterAnotherHandleCommits() throws {
+        let first = try JournalDatabase(url: url)
+        let original = sample()
+        try first.update(original)
+        let second = try JournalDatabase(url: url)
+        try second.update([JournalEntry(day: "2024-02-29", text: "临时记录")])
+        try first.update(original)
+        XCTAssertEqual(try first.search("临时记录"), [])
+        XCTAssertEqual(try first.search("出门"), [original[0].id])
+        XCTAssertEqual(try JournalDatabase.decode(Data(contentsOf: url)), original)
+    }
 }

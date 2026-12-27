@@ -4,7 +4,8 @@ import JournalCore
 struct MarkdownBody: View {
     let text: String
     let onTopic: (String) -> Void
-    let onToggleTask: (Int) -> Void
+    let onReference: (UUID) -> Void
+    let onToggleTask: ((Int) -> Void)?
 
     #if os(macOS)
     private let size: CGFloat = 16
@@ -25,6 +26,10 @@ struct MarkdownBody: View {
         .tint(Color.leaf)
         .textSelection(.enabled)
         .environment(\.openURL, OpenURLAction { url in
+            if let id = JournalReference.target(for: url) {
+                onReference(id)
+                return .handled
+            }
             if let topic = MarkdownInline.topic(for: url) {
                 onTopic(topic)
                 return .handled
@@ -52,7 +57,7 @@ struct MarkdownBody: View {
             }
         case .task(let done):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Button { onToggleTask(block.id) } label: {
+                Button { onToggleTask?(block.id) } label: {
                     Image(systemName: done ? JournalIcon.checked : JournalIcon.unchecked)
                         .font(.system(size: size + 2))
                         .foregroundStyle(done ? Color.leaf : .quiet)
@@ -60,7 +65,9 @@ struct MarkdownBody: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(done ? "标为未完成" : "标为完成")
+                .disabled(onToggleTask == nil)
+                .accessibilityLabel(onToggleTask == nil ? (done ? "已完成" : "未完成") :
+                                    (done ? "标为未完成" : "标为完成"))
                 content.strikethrough(done).foregroundStyle(done ? Color.quiet : .ink)
             }
         case .code:

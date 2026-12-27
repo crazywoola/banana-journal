@@ -38,13 +38,13 @@ struct TopicManager: View {
     /// Filtering and all text processing happen off the main actor. Keep the
     /// selection by name, so changed notes refresh the preview and both counts.
     private struct Results: Sendable {
-        let revision: Int
+        let request: Request
         let library: TagLibrary
         let groups: [TagLibrary.Group]
         let byName: [String: TagLibrary.Topic]
 
         init(library: TagLibrary, request: Request) {
-            revision = request.revision
+            self.request = request
             self.library = library
             let filter = request.filter
             groups = library.groups(search: filter.query, scope: filter.scope, order: filter.order)
@@ -72,7 +72,8 @@ struct TopicManager: View {
     }
 
     private var changesUnavailable: Bool {
-        book.readOnly || book.savingBatch || book.syncing || book.importing || book.editing != nil
+        results?.request != request || book.readOnly || book.savingBatch || book.syncing ||
+            book.importing || book.editing != nil
     }
 
     var body: some View {
@@ -130,12 +131,14 @@ struct TopicManager: View {
 
     private func feedback(_ message: String, icon: String) -> some View {
         HStack {
-            Label(message, systemImage: icon).font(.callout).foregroundStyle(Color.leaf)
+            Label(message, systemImage: icon).font(.callout)
+                .foregroundStyle(issue != nil ? Color.caution : .leaf)
             Spacer()
             ToolButton(icon: JournalIcon.close, label: "隐藏提示", size: 12) { notice = nil; issue = nil }
         }
         .padding(.horizontal, JournalStyle.Space.medium).padding(.vertical, 3)
-        .background(Color.selection, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
+        .background(issue != nil ? Color.cautionPanel : .selection,
+                    in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
         .padding(.bottom, JournalStyle.Space.medium)
     }
 
@@ -166,18 +169,8 @@ struct TopicManager: View {
 
     private var controls: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 9) {
-                Image(systemName: JournalIcon.search).foregroundStyle(Color.quiet)
-                TextField("搜索标签或双链", text: $filter.query)
-                    .textFieldStyle(.plain).font(.system(size: 15))
-                    .focused($searchFocused).accessibilityIdentifier("topic-search")
-                if !filter.query.isEmpty {
-                    ToolButton(icon: JournalIcon.clear, label: "清除搜索", size: 14) { filter.query = "" }
-                }
-            }
-            .padding(.horizontal, JournalStyle.Space.medium).frame(minHeight: 42)
-            .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
-            .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.button).strokeBorder(searchFocused ? Color.leaf : .hairline))
+            JournalSearchField(title: "搜索标签或双链", text: $filter.query, focused: $searchFocused,
+                               identifier: "topic-search")
             HStack(spacing: JournalStyle.Space.small) {
                 Picker("类型", selection: $filter.scope) {
                     Text("全部").tag(TagLibrary.Scope.all)
@@ -192,13 +185,8 @@ struct TopicManager: View {
                         Text("按层级").tag(TagLibrary.Order.hierarchy)
                     }.pickerStyle(.inline)
                 } label: {
-                    HStack(spacing: 5) {
-                        Text(filter.label)
-                        Image(systemName: JournalIcon.expand).font(.caption2.weight(.semibold))
-                    }
-                    .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
-                    .fixedSize().frame(minHeight: 36)
-                }.quietMenu().accessibilityIdentifier("topic-order")
+                    JournalMenuLabel(title: filter.label)
+                }.quietMenu().fixedSize().accessibilityIdentifier("topic-order").help("排列方式")
             }
         }.padding(.bottom, 10)
     }
@@ -258,16 +246,15 @@ struct TopicManager: View {
                     Text(verbatim: topic.preview).font(.system(size: 13)).lineLimit(1)
                         .foregroundStyle(Color.quiet)
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(topic.count)").font(.system(size: 13, weight: .medium, design: .rounded))
-                    .monospacedDigit().foregroundStyle(active ? Color.leaf : .quiet)
-                    .padding(.horizontal, 7).frame(minWidth: 25, minHeight: 23)
-                    .background(active ? Color.paper : .panel, in: Capsule())
+                JournalCount(value: topic.count, active: active).fixedSize()
             }.padding(.vertical, JournalStyle.Space.medium).padding(.horizontal, JournalStyle.Space.medium).contentShape(Rectangle())
         }
         .buttonStyle(TopicRowStyle(active: active))
         .accessibilityLabel("\(topic.id)，\(topic.count) 条记录")
         .accessibilityIdentifier("topic-manage-\(topic.id)")
         .accessibilityAddTraits(active ? .isSelected : [])
+        .help(topic.id)
+        .disabled(results?.request != request)
     }
 
     private struct TopicRowStyle: ButtonStyle {
@@ -318,13 +305,18 @@ struct TopicManager: View {
                 .buttonStyle(JournalButton(primary: false)).fixedSize()
                 .accessibilityIdentifier("topic-open-\(topic.id)")
             }
-            HStack(spacing: JournalStyle.Space.medium) {
-                Text("\(topic.count) 条记录").fontWeight(.medium).foregroundStyle(Color.ink)
-                if topic.tagged > 0 { Label("标签 \(topic.tagged) 条", systemImage: JournalIcon.tag) }
-                if topic.linked > 0 { Label("双链 \(topic.linked) 条", systemImage: JournalIcon.link) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: JournalStyle.Space.medium) { counts(topic) }.fixedSize()
+                VStack(alignment: .leading, spacing: JournalStyle.Space.small) { counts(topic) }
             }
             .font(.system(size: 13)).monospacedDigit().foregroundStyle(Color.quiet)
         }
+    }
+
+    @ViewBuilder private func counts(_ topic: TagLibrary.Topic) -> some View {
+        Text("\(topic.count) 条记录").fontWeight(.medium).foregroundStyle(Color.ink)
+        if topic.tagged > 0 { Label("标签 \(topic.tagged) 条", systemImage: JournalIcon.tag) }
+        if topic.linked > 0 { Label("双链 \(topic.linked) 条", systemImage: JournalIcon.link) }
     }
 
     private func previews(_ entries: [JournalEntry]) -> some View {
@@ -363,7 +355,7 @@ struct TopicManager: View {
             }
             .padding(.horizontal, 14).background(Color.paper, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.hairline))
-            if changesUnavailable && !busy {
+            if changesUnavailable && !busy && results?.request == request {
                 Text(book.readOnly ? "日记库为只读，暂时无法修改。" : "请等当前编辑、导入或同步结束后再试。")
                     .foregroundStyle(Color.quiet).font(.footnote)
             }
@@ -390,7 +382,7 @@ struct TopicManager: View {
         if !state.filter.query.isEmpty {
             do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
         }
-        let cache = results?.revision == state.revision ? results?.library : nil
+        let cache = results?.request.revision == state.revision ? results?.library : nil
         let entries = book.entries
         let result = await Task.detached(priority: .userInitiated) {
             Results(library: cache ?? TagLibrary(entries: entries), request: state)

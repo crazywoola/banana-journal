@@ -7,6 +7,7 @@ import Darwin
 public final class JournalDatabase {
     let db: OpaquePointer
     private var previous: [UUID: JournalEntry]?
+    private var previousDataVersion: Int64?
     private static let applicationID = 0x424A4E4C // BJNL
     private static let version = 1
     private static let header = Data("SQLite format 3\0".utf8)
@@ -34,7 +35,10 @@ public final class JournalDatabase {
         defer { free(parent) }
         try self.init(path: String(cString: parent) + "/" + url.lastPathComponent)
         if created { try createSchema() }
-        else { try verify() }
+        else {
+            try verify()
+            try JournalSearchIndex.repairIfIncomplete(db)
+        }
     }
 
     private init(path: String) throws {
@@ -74,7 +78,6 @@ public final class JournalDatabase {
             CREATE INDEX topics_name ON topics(topic, entry_id);
             COMMIT;
             """)
-        previous = [:]
     }
 
     private func verify() throws {
@@ -155,7 +158,13 @@ public final class JournalDatabase {
                 if search { try JournalSearchIndex.reset(db) }
                 try execute("DELETE FROM topics; DELETE FROM entries")
             }
-            let old = try rebuild ? [:] : previous ?? Dictionary(uniqueKeysWithValues: readEntries().map { ($0.id, $0) })
+            // Another connection may have committed since our last update.
+            // Consult data_version under the writer lock before reusing the cache.
+            let version = try DatabaseStatement(db, "PRAGMA data_version")
+            guard try version.next() else { throw JournalError.invalid }
+            let currentVersion = sqlite3_column_int64(version.raw, 0)
+            let cached = previousDataVersion == currentVersion ? previous : nil
+            let old = try rebuild ? [:] : cached ?? Dictionary(uniqueKeysWithValues: readEntries().map { ($0.id, $0) })
             let remove = try DatabaseStatement(db, "DELETE FROM entries WHERE id=?")
             for id in old.keys where current[id] == nil {
                 if search { try JournalSearchIndex.remove(db, id: id) }
@@ -189,6 +198,7 @@ public final class JournalDatabase {
             }
             try execute("COMMIT")
             previous = current
+            previousDataVersion = currentVersion
             reporter.finish()
         } catch {
             try? execute("ROLLBACK")

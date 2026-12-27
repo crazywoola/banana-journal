@@ -46,8 +46,19 @@ with tempfile.TemporaryDirectory() as directory:
     git("add", fixture.name)
     scan(False)
 
+    pin = work / "BananaJournal.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+    pin.parent.mkdir(parents=True)
+    header = '{"originHash": "' + "a" * 64 + '", "pins": '
+    pin.write_text(header + '[{"untrusted": "' + "b" * 64 + '"}]}')
+    git("add", str(pin))
+    scan(True, "--all")
+    pin.write_text(header + '[], "version": 3}')
+    git("add", str(pin))
+    scan(False, "--all")
+
     for filename in [".env.local", "OpenAI.xcconfig", "OPENAI_API_KEY.txt", "Journal.sqlite-wal",
                      "Config/Signing.local.xcconfig", ".WorkspaceReset/Draft.json", "WorkspaceDetached",
+                     "DeepSeek.xcconfig", "DEEPSEEK_API_KEY.txt", "sparkle-private.txt",
                      "ExportOptions.plist", "dist/release.dmg", "AuthKey_example.p8"]:
         git("check-ignore", "--quiet", filename)
     project = work / "project.pbxproj"

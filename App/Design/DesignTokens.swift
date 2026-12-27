@@ -44,6 +44,8 @@ extension Color {
     static let onHoney = adaptive(0x402F0C, 0x392A0B)
     static let sunshine = adaptive(0xCD880D, 0xFFD270)
     static let linkHover = adaptive(0x0A4630, 0xD4FFE4)
+    static let caution = adaptive(0x964919, 0xFFB58B)
+    static let cautionPanel = adaptive(0xFFF0DF, 0x553D31)
     static let softShadow = Color.black.opacity(0.04)
 }
 
@@ -66,6 +68,7 @@ enum JournalStyle {
     enum TypeStyle {
         static let date = Font.system(size: 34, weight: .semibold, design: .serif)
         static let heading = Font.system(size: 25, weight: .semibold, design: .serif)
+        static let sheetTitle = Font.system(size: 20, weight: .semibold)
         static let section = Font.system(size: 17, weight: .semibold)
         static let action = Font.system(size: 14, weight: .semibold)
         static let body = Font.system(size: 14)
@@ -75,6 +78,12 @@ enum JournalStyle {
     }
     static let topicSplit: CGFloat = 640
     static let sidebar: CGFloat = 228
+    // Leave room above the rail for the Mac window controls.
+    static let compactSidebar: CGFloat = 76
+    static let compactRowHeight: CGFloat = 34
+    static let compactRowSpacing: CGFloat = 3
+    static let sidebarTop: CGFloat = 42
+    static let menuChevron = Font.system(size: 10, weight: .semibold)
     static let readingWidth: CGFloat = 788
     static let writingWidth: CGFloat = 760
     static let panelWidth: CGFloat = 460
@@ -87,12 +96,16 @@ enum JournalStyle {
     static let tool: CGFloat = 32
     static let actionHeight: CGFloat = 36
     static let rowHeight: CGFloat = 35
+    static let searchHeight: CGFloat = 38
+    static let daySize: CGFloat = 26
     #else
     static let gutter: CGFloat = 16
     static let windowInset: CGFloat = 4
     static let tool: CGFloat = 36
     static let actionHeight: CGFloat = 40
     static let rowHeight: CGFloat = 46
+    static let searchHeight: CGFloat = 44
+    static let daySize: CGFloat = 36
     #endif
 }
 
@@ -102,6 +115,8 @@ enum JournalIcon {
     static let mood = "face.smiling"
     static let tag = "number"
     static let link = "link"
+    static let reference = "arrow.turn.down.right"
+    static let backlink = "arrow.turn.up.left"
     static let graph = "point.3.connected.trianglepath.dotted"
     static let discovery = "safari"
     static let insights = "sparkle.magnifyingglass"

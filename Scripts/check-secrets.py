@@ -39,6 +39,15 @@ def paths(*args):
     return set(git(*args, "-z").split(b"\0")) - {b""}
 
 
+def credential_input(path, data):
+    # SwiftPM v3's originHash is a generated project fingerprint. Mask just
+    # that first metadata field, never other values, pins, URLs or filenames.
+    if path == b"BananaJournal.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved":
+        return re.sub(rb'\A(\s*\{\s*"originHash"\s*:\s*)"[a-f0-9]{64}"(?=\s*,\s*"pins"\s*:)',
+                      rb'\1""', data, count=1)
+    return data
+
+
 def check(scan_all):
     os.chdir(git("rev-parse", "--show-toplevel").rstrip(b"\n"))
     # Reject force-added private files even if their contents don't resemble a token.
@@ -70,7 +79,7 @@ def check(scan_all):
                 reason = "疑似日记正文"
             elif re.match(rb"^# \d{4}-\d\d-\d\d\r?\n\r?\n\d\d:\d\d(?:  [^\r\n]+)?\r?\n\r?\n", data):
                 reason = "疑似 Markdown 日记导出"
-            elif CREDENTIAL.search(data) or CREDENTIAL.search(path):
+            elif CREDENTIAL.search(credential_input(path, data)) or CREDENTIAL.search(path):
                 reason = "疑似凭据"
             elif data.lstrip().startswith((b"{", b"[")) and all(
                 key in data for key in (b'"day"', b'"text"', b'"createdAt"', b'"isStarred"')

@@ -223,4 +223,54 @@ final class LogseqImporterTests: XCTestCase {
         XCTAssertEqual(result.issues.count, 1)
         XCTAssertTrue(result.issues.first?.contains("2025_01_05.md") == true)
     }
+
+    func testCodeSampleIDDoesNotConnectIndependentBlocks() throws {
+        let example = UUID()
+        let sample = "```md\nid:: \(example)\n```"
+        try write("- \(sample)\n- 末尾")
+        let original = try plan().entries
+        XCTAssertFalse(try XCTUnwrap(original.first?.sourceID).contains("|id:"))
+        try write("- 末尾\n- \(sample)\n- 真正的记录\n  id:: \(example)")
+        let changes = try plan(original)
+        XCTAssertEqual(changes.added, 1)
+        XCTAssertEqual(changes.updated, 0)
+        XCTAssertEqual(changes.skipped, 2)
+    }
+
+    func testPropertyFirstBlockRetainsIDWhenMovedAndEdited() throws {
+        let id = UUID()
+        try write("- id:: \(id)\n  今天\n- 明天")
+        let original = try plan().entries
+        try write("- 明天\n- id:: \(id)\n  改动")
+        let changes = try plan(original)
+        XCTAssertEqual(changes.added, 0)
+        XCTAssertEqual(changes.updated, 1)
+        XCTAssertEqual(changes.entries.first?.id, original.first?.id)
+    }
+
+    func testLegacyPropertyAndExampleSourceIDsRemainStable() throws {
+        let explicit = UUID()
+        let literal = UUID()
+        let sample = "```md\nid:: \(literal)\n```"
+        try write("- id:: \(explicit)\n  今天\n- \(sample)")
+        var prior = try plan().entries
+        guard prior.count == 2 else { return XCTFail("Expected two imported blocks") }
+        // Simulate the original version's hash ID for a property-first block
+        // and incorrect explicit ID for an example in a fenced block.
+        let file = try XCTUnwrap(prior[0].sourceID?.split(separator: "|").first)
+        prior[0].sourceID = "\(file)|\(try XCTUnwrap(prior[0].sourceHash)):1"
+        prior[1].sourceID = "\(file)|id:\(literal)"
+        XCTAssertTrue(try plan(prior).entries.isEmpty)
+        var edited = prior
+        edited[0].text = "本地继续写"
+        XCTAssertTrue(try plan(edited).entries.isEmpty)
+        try write("- \(sample)\n- id:: \(explicit)\n  改动\n- 真正的记录\n  id:: \(literal)")
+        let changes = try plan(prior)
+        XCTAssertEqual(changes.added, 1)
+        XCTAssertEqual(changes.updated, 1)
+        XCTAssertEqual(changes.skipped, 1)
+        XCTAssertEqual(changes.entries.first?.id, prior[0].id)
+        let merged = [prior[1]] + changes.entries
+        XCTAssertTrue(try plan(merged).entries.isEmpty)
+    }
 }

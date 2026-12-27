@@ -11,6 +11,13 @@ struct InsightPanel: View {
     @State private var related: [JournalEntry]?
     @State private var prompt = InsightPrompt.connections
     @State private var configured = false
+    @State private var destination = InsightPreferences()
+    @FocusState private var searching: Bool
+    @State private var matches: [JournalEntry]?
+    private struct Filter: Equatable {
+        let query: String
+        let revision: Int
+    }
     @State private var settingKey = false
     @State private var choosing = false
     @State private var query = ""
@@ -57,10 +64,10 @@ struct InsightPanel: View {
             HStack(spacing: 10) {
                 Image(systemName: JournalIcon.insights)
                     .font(.system(size: 19, weight: .medium)).foregroundStyle(Color.leaf)
-                Text("关联洞察").font(.system(size: 20, weight: .bold))
+                Text("关联洞察").font(JournalStyle.TypeStyle.sheetTitle)
                 Spacer()
                 if result == nil {
-                    ToolButton(icon: JournalIcon.key, label: "设置 OpenAI 密钥") { issue = nil; settingKey = true }
+                    ToolButton(icon: JournalIcon.key, label: "设置供应商、模型和密钥") { issue = nil; settingKey = true }
                         .disabled(busy)
                 }
                 ToolButton(icon: JournalIcon.close, label: "关闭") { close() }
@@ -77,7 +84,7 @@ struct InsightPanel: View {
                 }
                 .padding(.horizontal, 20).padding(.bottom, JournalStyle.Space.regular)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .disabled(busy)
+                .disabled(busy).journalScrollContent()
             }
             .id(result == nil)
             Divider()
@@ -182,31 +189,45 @@ struct InsightPanel: View {
     }
 
     private var picker: some View {
-        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        let available = book.entries.filter { item in
-            item.deletedAt == nil && terms.allSatisfy {
-                item.day.contains($0) || item.text.localizedStandardContains($0)
-            }
-        }
+        let filter = Filter(query: query, revision: book.libraryRevision)
         let chosen = ids
         return VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
             HStack {
-                Text("添加记录").font(.title3.bold())
+                Text("添加记录").font(JournalStyle.TypeStyle.sheetTitle)
                 Spacer()
                 Button("完成") { choosing = false }.buttonStyle(JournalButton())
             }
-            TextField("搜索正文或日期", text: $query)
-                .textFieldStyle(.plain).padding(JournalStyle.Space.medium)
-                .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+            JournalSearchField(title: "搜索正文或日期", text: $query, focused: $searching)
             Text("已选 \(selected.count)/\(JournalInsights.maxEntries) 条，\(total)/\(JournalInsights.maxCharacters) 字。单条最多 \(JournalInsights.maxEntryCharacters) 字。")
                 .font(.footnote).foregroundStyle(Color.quiet)
             if let issue { Text(issue).font(.callout).foregroundStyle(.orange) }
             ScrollView {
                 LazyVStack(spacing: 7) {
-                    if available.isEmpty { Text("没有匹配的记录").foregroundStyle(Color.quiet).padding() }
-                    ForEach(available) { item in candidate(item, checked: chosen.contains(item.id)) }
+                    if let matches {
+                        if matches.isEmpty { Text("没有匹配的记录").foregroundStyle(Color.quiet).padding() }
+                        ForEach(matches) { item in candidate(item, checked: chosen.contains(item.id)) }
+                    } else {
+                        ProgressView("正在本机查找…").controlSize(.small).padding()
+                    }
                 }
+                .journalScrollContent()
             }
+            .scrollDismissesKeyboard(.interactively)
+            .task(id: filter) {
+                matches = nil
+                if !filter.query.isEmpty { try? await Task.sleep(for: .milliseconds(140)) }
+                guard !Task.isCancelled else { return }
+                let snapshot = book.entries
+                let work = Task.detached(priority: .userInitiated) {
+                    try JournalInsights.candidates(in: snapshot, matching: filter.query)
+                }
+                let found = await withTaskCancellationHandler {
+                    try? await work.value
+                } onCancel: { work.cancel() }
+                guard !Task.isCancelled, filter.revision == book.libraryRevision, filter.query == query else { return }
+                matches = found
+            }
+            .onDisappear { matches = nil }
         }
         .padding(20).sheetSize(472, 540)
         .foregroundStyle(Color.ink).background(Color.canvas).tint(Color.leaf)
@@ -234,7 +255,7 @@ struct InsightPanel: View {
             Text(verbatim: text).font(.system(size: 16)).lineSpacing(5).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text("OpenAI · " + JournalInsights.model).font(.caption).foregroundStyle(Color.quiet)
+            Text(verbatim: destination.provider.rawValue + " · " + destination.model).font(.caption).foregroundStyle(Color.quiet)
         }
         .padding(JournalStyle.Space.regular).background(Color.paper, in: RoundedRectangle(cornerRadius: 14))
     }
@@ -257,22 +278,32 @@ struct InsightPanel: View {
             } else if busy {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text("正在生成洞察…")
+                    Text("\(destination.provider.rawValue) 正在生成洞察…")
                     Spacer()
                     Button("取消请求") { cancel() }.buttonStyle(JournalButton(primary: false))
                 }
             } else {
-                Text("仅发送所选日期与正文，OpenAI API 按量计费。")
-                    .font(.system(size: 13)).foregroundStyle(Color.quiet)
-                HStack {
-                    ViewThatFits {
-                        Text("\(total) 字 · " + JournalInsights.model).fixedSize()
-                        Text("\(total) 字")
-                    }.font(.system(size: 13)).foregroundStyle(Color.quiet)
-                    Spacer()
+                Button {
+                    issue = nil
+                    settingKey = true
+                } label: {
+                    HStack(spacing: JournalStyle.Space.small) {
+                        Text(verbatim: destination.provider.rawValue + " · " + destination.model)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Image(systemName: JournalIcon.forward).font(.caption)
+                    }
+                    .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("更换供应商或模型")
+                HStack(spacing: JournalStyle.Space.small) {
+                    Text("仅发送所选日期与正文，共 \(total) 字。API 按量计费。")
+                        .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                     if configured {
-                        Button("发送至 OpenAI") { send() }
-                            .buttonStyle(JournalButton()).disabled(selected.isEmpty)
+                        Button("发送至 \(destination.provider.rawValue)") { send() }
+                            .buttonStyle(JournalButton()).fixedSize().disabled(selected.isEmpty)
                             .accessibilityIdentifier("insight.send")
                     } else {
                         Button("设置 API 密钥") { issue = nil; settingKey = true }.buttonStyle(JournalButton())
@@ -296,7 +327,8 @@ struct InsightPanel: View {
     }
 
     private func checkKey() {
-        do { configured = try InsightKey.isConfigured() }
+        destination = InsightPreferences.load(in: book.insightDefaults)
+        do { configured = try InsightKey.isConfigured(destination.provider) }
         catch { configured = false; issue = "无法访问钥匙串，请解锁设备后重试。" }
     }
 
@@ -318,9 +350,9 @@ struct InsightPanel: View {
         }
         do { _ = try JournalInsights.preview(snapshot) }
         catch { show(error); return }
-        request = Task { [prompt] in
+        request = Task { [prompt, destination] in
             do {
-                let output = try await InsightKey.generate(snapshot, prompt: prompt)
+                let output = try await InsightKey.generate(snapshot, prompt: prompt, destination: destination)
                 guard !Task.isCancelled else { return }
                 result = output
             } catch {

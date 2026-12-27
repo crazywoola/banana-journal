@@ -30,7 +30,7 @@ struct TopicGraphView: View {
                     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
                     let topics = term.isEmpty ? graph.topics : graph.topics.filter { $0.id.localizedStandardContains(term) }
                     let width = viewport.size.width
-                    if width >= 610 {
+                    if width >= JournalStyle.topicSplit && viewport.size.height >= 290 {
                         HStack(alignment: .top, spacing: 20) {
                             diagram(neighborhood, graph: graph)
                             VStack(spacing: JournalStyle.Space.medium) {
@@ -105,38 +105,14 @@ struct TopicGraphView: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: JournalStyle.Space.small) {
-            Image(systemName: JournalIcon.search).foregroundStyle(Color.hint)
-            TextField("搜索主题", text: $query)
-                .textFieldStyle(.plain)
-                .focused($searching)
-                .onSubmit { searching = false }
-                #if os(macOS)
-                .onExitCommand { clearSearch() }
-                #else
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                #endif
-            if !query.isEmpty || searching {
-                Button(action: clearSearch) {
-                    Image(systemName: JournalIcon.clear).foregroundStyle(Color.quiet)
-                        .frame(width: 30, height: 36).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("清除搜索")
-            }
-        }
-        .font(.system(size: 15))
-        .padding(.leading, JournalStyle.Space.medium).padding(.trailing, 7).frame(height: 42)
-        .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
-        .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.button).stroke(searching ? Color.leaf : .hairline))
+        JournalSearchField(title: "搜索主题", text: $query, focused: $searching)
     }
 
     private func listHeading(_ count: Int) -> some View {
         HStack {
-            Text(query.isEmpty ? "全部主题" : "搜索结果").font(.system(size: 15, weight: .semibold))
-            Text("\(count)").font(.system(size: 13, weight: .medium, design: .rounded))
-                .foregroundStyle(Color.quiet)
+            Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "全部主题" : "搜索结果")
+                .font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            JournalCount(value: count)
             Spacer()
             Text("记录数").font(.system(size: 12)).foregroundStyle(Color.hint)
         }
@@ -147,7 +123,10 @@ struct TopicGraphView: View {
     private func rows(_ topics: [TopicGraph.Topic], graph: TopicGraph, afterFocus: @escaping () -> Void = {}) -> some View {
         LazyVStack(spacing: 3) {
             if topics.isEmpty {
-                Text("没有匹配的主题").font(.callout).foregroundStyle(Color.quiet).padding(.vertical, 28)
+                VStack(spacing: JournalStyle.Space.medium) {
+                    Text("没有匹配的主题").font(.callout).foregroundStyle(Color.quiet)
+                    Button("显示全部", action: clearSearch).buttonStyle(JournalButton(primary: false))
+                }.padding(.vertical, 28)
             }
             ForEach(topics) { topic in
                 let active = center == topic.id
@@ -162,7 +141,9 @@ struct TopicGraphView: View {
                             .frame(width: 42, height: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("以\(topic.id)为中心")
+                    .accessibilityAddTraits(active ? .isSelected : [])
                     .help("以此主题为中心")
+                    .journalHover(.paper)
                     Button { select(topic.id) } label: {
                         HStack(spacing: JournalStyle.Space.small) {
                             Text(verbatim: topic.id)
@@ -177,6 +158,7 @@ struct TopicGraphView: View {
                     }
                     .accessibilityLabel("\(topic.id)，\(topic.count) 条记录")
                     .help(topic.id)
+                    .journalHover(active ? .clear : .panel)
                 }
                 .buttonStyle(.plain)
                 .background(active ? Color.selection : Color.canvas, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))

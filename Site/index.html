@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>蕉记 · Banana Journal — Mac 与 iPhone 上的 Markdown 日记</title>
+  <meta name="description" content="蕉记是一款免费开源的原生日记应用。随手写下想法，引用过去的日记，按天保存在自己的 Markdown 文件里。">
+  <meta name="theme-color" content="#faf9f3">
+  <link rel="icon" href="assets/mark.png">
+  <link rel="apple-touch-icon" href="assets/app.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="journal.js"></script>
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="apple" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M16.9 1c.23 2.8-2.35 5.85-5.16 5.64C11.41 4.12 14.19 1.08 16.9 1Zm3.23 7.68a5 5 0 0 0 .91 8.88c-.48 1.53-2.86 5.5-4.8 5.43-1.52-.05-2.03-.96-3.94-.96s-2.46.92-3.85.99C5.94 23.13 2.4 17.3 2.4 12.88c0-3.55 2.41-6.09 5.4-6.09 1.64 0 3.03 1.01 4.06 1.01 1.01 0 2.93-1.2 4.61-1.12a4.97 4.97 0 0 1 3.66 2Z"/>
+    </symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v15m-6-6 6 6 6-6"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M2.5 12h19"/></symbol>
+    <symbol id="journal" viewBox="0 0 24 24"><path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 19q0-2 2-2h13M9 8h6m-6 3h4"/></symbol>
+    <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.6 7.1 1-5.1 5 .95 7-6.05-3.4-6.05 3.4.95-7-5.1-5 7.1-1Z"/></symbol>
+    <symbol id="find" viewBox="0 0 24 24"><circle cx="10.4" cy="10.4" r="7.4"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="hash" viewBox="0 0 24 24"><path d="M10 3 6 21M18 3l-4 18M4 8h17M3 16h17"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="M9.5 14.5 14.5 9.5m-7 2-2.4 2.4a4 4 0 0 0 5.6 5.6l2.4-2.4m-2.2-10 2.4-2.4a4 4 0 0 1 5.6 5.6l-2.4 2.4"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  </svg>
+
+  <header class="wrap">
+    <a class="brand" href="#top"><img src="assets/mark.png" width="39" height="39" alt=""><span data-en="Banana Journal">蕉记</span></a>
+    <nav aria-label="导航" data-label="Navigation">
+      <a href="#demo" data-en="Try it">试一试</a>
+      <a href="#features" data-en="Features">功能</a>
+      <a href="#faq" data-en="FAQ">常见问题</a>
+      <a href="https://github.com/crazywoola/banana-journal">GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    </nav>
+    <a class="language" id="language" href="?lang=en" lang="en">
+      <svg aria-hidden="true"><use href="#globe"/></svg><span>EN</span>
+    </a>
+  </header>
+
+  <main>
+    <section class="hero wrap">
+      <div class="intro">
+        <h1><span data-en="What’s on">今天</span><span data-en="">，</span><br><em data-en="your mind?">想记点什么？</em>
+          <svg aria-hidden="true" class="stroke" viewBox="0 0 280 31" preserveAspectRatio="none">
+            <path d="M4 22q116-29 271-12C209 1 77 1 4 22ZM12 25Q132 4 265 13M60 22Q185 8 249 15" fill="#f3ca60" stroke="#f3ca60" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+        </h1>
+        <p data-en="A quiet place for quick thoughts and longer stories. One Markdown file a day, on your Mac or iPhone.">在 Mac 和 iPhone 上随手写下心情、灵感和小事。每天一份 Markdown 文件，留在自己手里。</p>
+        <div class="actions">
+          <a class="download" href="https://github.com/crazywoola/banana-journal/releases/download/v1.4.0/BananaJournal-1.4.0-universal.dmg">
+            <svg aria-hidden="true"><use href="#apple"/></svg><span data-en="Download for Mac">下载 Mac 版</span>
+          </a>
+          <a href="#demo" class="try"><span data-en="Try it here">在线试写</span><svg aria-hidden="true"><use href="#down"/></svg></a>
+        </div>
+        <div class="requirements"><a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.4.0">v1.4.0</a> · macOS 14+ · <span data-en="Apple silicon &amp; Intel">Apple 芯片与 Intel</span></div>
+      </div>
+      <img class="painting" src="assets/hills.png" width="2172" height="724" fetchpriority="high" alt="">
+    </section>
+
+    <section class="demo wrap" id="demo" aria-label="日记互动演示" data-label="Interactive journal demo">
+      <div class="window">
+        <aside>
+          <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="brand"><img src="assets/mark.png" width="30" height="30" alt=""><span data-en="Banana Journal">蕉记</span></div>
+          <label class="search"><svg aria-hidden="true"><use href="#find"/></svg><input id="search" type="search" placeholder="搜索记录" aria-label="搜索记录" data-label="Search entries" autocomplete="off"></label>
+          <div class="filters">
+            <button type="button" id="all" aria-pressed="true"><svg aria-hidden="true"><use href="#journal"/></svg><span data-en="All entries">全部记录</span><small></small></button>
+            <button type="button" id="favorites" aria-pressed="false"><svg aria-hidden="true"><use href="#star"/></svg><span data-en="Starred">星标记录</span><small></small></button>
+          </div>
+          <h3 data-en="Topics">常用主题</h3>
+          <div class="filters" id="topics"></div>
+        </aside>
+        <div class="sheet">
+          <div class="day">
+            <div><h2 id="date" data-en="Today">今天</h2><p id="weekday"></p></div>
+            <svg class="sunrise" viewBox="0 0 112 68" aria-hidden="true">
+              <path fill="#f6cf68" d="M28 49Q29 22 56 22T84 49Z"/>
+              <g stroke-width="2.2" fill="none" stroke-linecap="round">
+                <path stroke="#ddaa3e" d="m11 41 7 1m-1-16 7 4m6-17 5 7M49 6l1 8m18-7-3 8m19 0-5 7m17 6-7 3m12 10-8 1"/>
+                <path stroke="#749071" d="M4 50Q49 47 108 50m-83 7 49 1m10-1 12 1m-43 6 19 1"/>
+              </g>
+            </svg>
+          </div>
+          <form id="writer" autocomplete="off">
+            <textarea id="draft" rows="2" maxlength="3000" required aria-label="试写一条日记" data-label="Write a sample entry" placeholder="这一刻，你在想什么？"></textarea>
+            <div class="tools">
+              <button type="button" id="tag" aria-label="插入标签" data-label="Insert a tag"><svg aria-hidden="true"><use href="#hash"/></svg></button>
+              <button type="button" id="topic" aria-label="插入双链" data-label="Insert a topic link"><svg aria-hidden="true"><use href="#link"/></svg></button>
+              <span class="key">⌘ ↵</span>
+              <button type="submit" id="add" data-en="Save">记录</button>
+            </div>
+          </form>
+          <div class="results"><h3 id="title" aria-live="polite" data-en="All entries">全部记录</h3><button id="export" type="button"><svg aria-hidden="true"><use href="#save"/></svg><span data-en="Save .md">导出 .md</span></button></div>
+          <div id="feed"></div>
+          <noscript>启用 JavaScript 即可试写。Enable JavaScript to try the demo.</noscript>
+        </div>
+      </div>
+      <p class="caption"><svg aria-hidden="true"><use href="#lock"/></svg><span data-en="Interactive demo. Entries stay in this tab and disappear on reload.">互动演示 · 试写内容仅保留在当前页面，刷新后清空。</span></p>
+    </section>
+
+    <section class="features wrap" id="features">
+      <h2 data-en="From a passing thought to a familiar thread.">从一闪而过，到有迹可循。</h2>
+      <div class="chapters">
+        <article>
+          <svg class="sketch" viewBox="0 0 112 86" aria-hidden="true">
+            <path fill="#fbe6a0" d="M9 62Q26 31 72 34Q93 38 93 61Q75 85 28 80T9 62Z"/>
+            <path d="M15 69Q26 73 45 65T53 69Q64 61 93 68M40 52l4-13 36-34q4-2 10 7L53 49Zm5-12 8 8m19-35 10 8m-4-1-15 15M39 53l3-6 3 4Z"/>
+          </svg>
+          <h3 data-en="Catch it while it’s fresh">随手记，也能静下心写</h3>
+          <p data-en="Save a line from your Mac menu bar, even offline. When a thought grows, open focus mode and keep writing in Markdown.">从 Mac 菜单栏记下一句话，离线也能写。想展开时，切到专注模式，在原处接着写 Markdown。</p>
+        </article>
+        <article>
+          <svg class="sketch" viewBox="0 0 112 86" aria-hidden="true">
+            <path fill="#d9e7cb" d="M15 19Q46-8 87 22Q106 38 84 66T25 70Q-3 61 15 19Z"/>
+            <path d="M23 59Q65 74 76 27m-42-5q6 38 38 45M30 21q-3-10 6-10t5 11q-8 7-11-1ZM15 57q2-10 8-6t3 11q-10 6-11-5Zm55-37q1-9 8-8t6 9q-9 10-14-1Zm2 49q0-9 9-7t6 9q-12 10-15-2Z"/>
+          </svg>
+          <h3 data-en="Follow a thread">把两天的想法连起来</h3>
+          <p data-en="Reference an earlier entry, follow a backlink, or explore the topics you keep returning to on the knowledge graph.">引用昨天的记录，沿着反向链接找回上下文。打开知识图谱，看看哪些主题经常一起出现。</p>
+        </article>
+        <article>
+          <svg class="sketch" viewBox="0 0 112 86" aria-hidden="true">
+            <path fill="#f5dac7" d="M17 41Q24 12 57 13Q97 13 93 55Q85 78 65 79T28 70Q13 63 17 41Z"/>
+            <path d="M28 18q22 0 32 9l23-3 1 47-28 4-28-9ZM58 30l-2 44M11 25l3 44 42 8m29-8 12-3-1-36M32 31l19 6M32 42l17 5m14-2 14-2m-14 9 13-2M69 5q2 11 12 12-12 1-13 12 0-11-10-13Q68 15 69 5Z"/>
+          </svg>
+          <h3 data-en="Come back to it">换个角度回头看</h3>
+          <p data-en="Rediscover related notes on your device. For an optional second perspective, choose OpenAI or DeepSeek, pick a model, and review what to send.">在本机重读相关日记。想听听新的角度，可以选择 OpenAI 或 DeepSeek 的模型，逐条确认要发送的内容。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="faq wrap" id="faq">
+      <div><h2 data-en="Good to know">常见问题</h2>
+        <a class="guide" href="https://github.com/crazywoola/banana-journal#readme"><span data-en="Read the guide">查看使用指南</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="questions">
+        <details>
+          <summary><span data-en="Is Banana Journal free?">使用蕉记需要付费吗？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="The app is free and open source under the MIT license. No account is required. Optional AI requests use your own API key and may incur charges from your chosen provider.">蕉记免费，使用 MIT 许可证开源，无需注册。可选的 AI 洞察使用你自己的 API 密钥，调用可能产生供应商费用。</p>
+        </details>
+        <details>
+          <summary><span data-en="Where are my entries stored?">日记保存在哪里？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Each day is a local Markdown file. SQLite indexes your entries for fast search. Connect a private iCloud Drive folder to sync devices and keep database backups. Both the notes and backups are plain files, so choose a folder you don’t share.">正文按天保存在本机的 Markdown 文件中，SQLite 索引用于快速检索。还可以选一个私人的 iCloud 云盘目录，跨设备同步并保留数据库备份。日记和备份均为明文，请避免使用共享目录。</p>
+        </details>
+        <details>
+          <summary><span data-en="Can I bring my Logseq journals?">能导入 Logseq 的旧日记吗？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Yes. Select your Logseq folder or its journals directory in Settings. Review the Markdown and Org entries before importing. The original files stay intact.">可以。在设置里选择 Logseq 笔记库或 journals 文件夹，先看预览再确认导入。支持 Markdown 和 Org 格式，原文件会保留。</p>
+        </details>
+        <details>
+          <summary><span data-en="How do I install and update on Mac?">Mac 上如何安装和更新？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Download the DMG and drag Banana Journal into Applications. On version 1.4.0 or later, use Check for Updates in the app menu. Sparkle checks GitHub for new releases.">下载 DMG 后，把「蕉记」拖入「应用程序」。从 1.4.0 起，可从应用菜单检查更新，Sparkle 会从 GitHub 查找新版本。</p>
+        </details>
+        <details id="iphone">
+          <summary><span data-en="How can I use it on iPhone?">如何在 iPhone 上使用？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p><span data-en="The iPhone app currently requires iOS 17 or later and a Mac with Xcode. Build the BananaJournalIOS scheme from source and sign it with your own team. ">iPhone 版目前需要 iOS 17 或更新版本，以及装有 Xcode 的 Mac。打开源码中的工程，选择 BananaJournalIOS 方案和自己的签名团队。</span><a class="guide" href="https://github.com/crazywoola/banana-journal#readme" data-en="Build instructions">查看安装步骤</a></p>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="#top"><img src="assets/mark.png" width="34" height="34" alt=""><span data-en="Banana Journal">蕉记</span></a>
+    <a href="https://github.com/crazywoola/banana-journal/blob/main/LICENSE">MIT</a>
+    <a href="https://github.com/crazywoola/banana-journal">GitHub</a>
+    <a href="https://github.com/crazywoola/banana-journal/releases" data-en="Releases">版本记录</a>
+    <a href="#iphone" data-en="iPhone setup">iPhone 安装</a>
+  </footer>
+</body>
+</html>

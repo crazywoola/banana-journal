@@ -59,6 +59,28 @@ enum LogseqParser {
         return result
     }
 
+    /// A block may start with a property instead of a title. Stop looking at
+    /// the first child, code example, or line outside the property list.
+    static func blockID(_ text: String, isOrg: Bool) -> String? {
+        guard text.utf8.contains(UInt8(ascii: ":")) else { return nil }
+        let lines = text.split(separator: "\n")
+        guard let first = lines.first, Fence(opening: first, isOrg: isOrg) == nil else { return nil }
+        for (offset, line) in lines.enumerated() {
+            let property = line.trimmingCharacters(in: .whitespaces)
+            if property.lowercased().hasPrefix("id::") || property.lowercased().hasPrefix(":id:") {
+                return UUID(uuidString: property.dropFirst(4).trimmingCharacters(in: .whitespaces))?.uuidString
+            }
+            if offset > 0, property.hasPrefix("- ") || property.hasPrefix("+ ") || property.hasPrefix("* ")
+                || (!property.contains("::") && !property.hasPrefix(":")) { break }
+        }
+        return nil
+    }
+
+    static func startsWithCode(_ text: String, isOrg: Bool) -> Bool {
+        let first = text.prefix { !$0.isNewline }
+        return Fence(opening: first, isOrg: isOrg) != nil
+    }
+
     private enum Fence {
         case markdown(Character, Int)
         case org(String)
@@ -70,7 +92,7 @@ enum LogseqParser {
                 self = .org("#+end_" + token.1)
             } else if let mark = content.first, mark == "`" || mark == "~" {
                 let count = content.prefix(while: { $0 == mark }).count
-                guard count >= 3 else { return nil }
+                guard count >= 3, mark != "`" || !content.dropFirst(count).contains("`") else { return nil }
                 self = .markdown(mark, count)
             } else {
                 return nil

@@ -160,17 +160,13 @@ struct DiscoveryPage: View {
 
     private func original(_ entry: JournalEntry) -> some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(entry.day).font(JournalStyle.TypeStyle.section)
-                Spacer()
-                ToolButton(icon: JournalIcon.close, label: "关闭") { reading = nil }
-            }.padding(20)
+            JournalSheetHeader(title: entry.day) { reading = nil }.padding(20)
             Divider()
             ScrollView {
                 Text(verbatim: entry.text)
                     .font(.system(size: 16)).lineSpacing(5)
                     .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20)
+                    .padding(20).journalScrollContent()
             }
         }
         .sheetSize(520, 520)

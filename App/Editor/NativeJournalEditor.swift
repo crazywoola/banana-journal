@@ -11,6 +11,7 @@ struct NativeJournalEditor {
     var fontSize: CGFloat? = nil
     var fontDesign: Font.Design = .default
     var onOpenTopic: ((String) -> Void)? = nil
+    var onOpenReference: ((UUID) -> Void)? = nil
     var onSubmit: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -24,6 +25,7 @@ struct NativeJournalEditor {
         private weak var editor: JournalTextView?
         let history = UndoManager()
         var openTopic: ((String) -> Void)? { model.onOpenTopic }
+        var openReference: ((UUID) -> Void)? { model.onOpenReference }
 
         init(_ model: NativeJournalEditor) {
             self.model = model
@@ -200,6 +202,15 @@ private struct MarkdownEdit {
             return Self(range: selection, replacement: prefix + selected,
                         selection: NSRange(location: selection.location + prefix.utf16.count, length: selection.length))
         default:
+            // Selecting a journal in the picker must never discard the current
+            // selection. Also avoid turning the reference into a Markdown image.
+            if token.hasPrefix("[↗ ") && token.contains(".md#bj-") {
+                let previous = text[..<bounds.upperBound].last
+                let separator = previous == "!" || previous == "\\" ? " " : ""
+                let value = separator + token
+                return Self(range: NSRange(location: NSMaxRange(selection), length: 0), replacement: value,
+                            selection: NSRange(location: NSMaxRange(selection) + value.utf16.count, length: 0))
+            }
             return Self(range: selection, replacement: token,
                         selection: NSRange(location: selection.location + token.utf16.count, length: 0))
         }
@@ -264,7 +275,7 @@ extension NSTextView {
 
 // Limit hit testing to a small part of the hovered line, even in a long journal.
 struct EditorLink: Equatable {
-    enum Target: Equatable { case topic(String), web(URL) }
+    enum Target: Equatable { case topic(String), web(URL), entry(UUID) }
     let range: NSRange
     let target: Target
 
@@ -272,7 +283,8 @@ struct EditorLink: Equatable {
         pattern: #"`[^`\r\n]*`|(?<!\\)\[\[([^\[\]|\r\n]+)(?:\|[^\[\]\r\n]*)?\]\]"#
             + #"|(?<![\p{L}\p{N}_\\])[#＃]([\p{L}\p{N}_][\p{L}\p{N}\p{M}_\-/]*)"#
             + #"|(?<![!\\])\[[^\[\]\r\n]*\]\((https?://(?:[^\s()<>]|\([^\s()<>]*\))+)\)"#
-            + #"|((?:https?://|www\.)(?:[^\s<>"\[\]()，。！？、；：]|\([^\s()<>]*\))+)"#,
+            + #"|((?:https?://|www\.)(?:[^\s<>"\[\]()，。！？、；：]|\([^\s()<>]*\))+)"#
+            + #"|(?<![!\\])\[[^\[\]\r\n]+\]\([0-9]{4}-[0-9]{2}-[0-9]{2}\.md#bj-([a-f0-9-]{36})\)"#,
         options: .caseInsensitive
     )
 
@@ -288,8 +300,12 @@ struct EditorLink: Equatable {
             if offset > 0 && match.range.location == 0 { return nil }
             if offset + local.length < text.length && NSMaxRange(match.range) == local.length { return nil }
             var range = NSRange(location: match.range.location + offset, length: match.range.length)
-            for capture in 1...4 where match.range(at: capture).location != NSNotFound {
+            for capture in 1..<match.numberOfRanges where match.range(at: capture).location != NSNotFound {
                 var value = local.substring(with: match.range(at: capture))
+                if capture == 5 {
+                    guard let id = UUID(uuidString: value) else { return nil }
+                    return Self(range: range, target: .entry(id))
+                }
                 if capture <= 2 {
                     let topic = value.trimmingCharacters(in: .whitespaces)
                     return topic.isEmpty ? nil : Self(range: range, target: .topic(topic))
@@ -462,6 +478,8 @@ final class JournalTextView: NSTextView {
             switch link.target {
             case .topic(let name):
                 if let open = bridge?.openTopic { open(name); return }
+            case .entry(let id):
+                if let open = bridge?.openReference { open(id); return }
             case .web(let url):
                 NSWorkspace.shared.open(url)
                 return

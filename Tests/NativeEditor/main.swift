@@ -12,12 +12,14 @@ func runTests() {
     var insertion: String?
     var submissions = 0
     var openedTopic: String?
+    var openedReference: UUID?
     var editor = NativeJournalEditor(
         text: Binding(get: { draft }, set: { draft = $0; writes.append($0) }),
         focused: Binding(get: { focused }, set: { focused = $0 }),
         isComposing: Binding(get: { composing }, set: { composing = $0 }),
         insertion: Binding(get: { insertion }, set: { insertion = $0 }),
         onOpenTopic: { openedTopic = $0 },
+        onOpenReference: { openedReference = $0 },
         onSubmit: { submissions += 1 }
     )
     let coordinator = editor.makeCoordinator()
@@ -279,6 +281,25 @@ func runTests() {
     view.highlight(hit)
     history("undo:", previous)
     check(!isHighlighted(), "Undo clears a potentially stale link")
+
+    let target = UUID()
+    let reference = "[↗ 2026-03-09 10:20](2026-03-09.md#bj-\(target))"
+    format(reference, "|🍌測試|後", "🍌測試\(reference)||後")
+    format(reference, "很好!||", "很好! \(reference)||")
+    check(EditorLink.at(1, in: reference as NSString)?.target == .entry(target), "Resolve a reference locally")
+    check(EditorLink.at(2, in: "!\(reference)" as NSString) == nil, "Skip a Markdown image")
+    check(EditorLink.at(2, in: "\u{60}\(reference)\u{60}" as NSString) == nil, "Skip an inline code example")
+    draft = reference
+    update()
+    settle()
+    let anchorRect = view.firstRect(forCharacterRange: NSRange(location: 4, length: 1), actualRange: nil)
+    let anchorPoint = NSPoint(x: anchorRect.midX, y: anchorRect.midY)
+    let previousSelection = view.selectedRange()
+    let openReference = NSEvent.mouseEvent(with: .leftMouseDown, location: window.convertPoint(fromScreen: anchorPoint),
+        modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+        eventNumber: 2, clickCount: 1, pressure: 1)!
+    view.mouseDown(with: openReference)
+    check(openedReference == target && view.selectedRange() == previousSelection, "Command-click preserves the draft")
 
     focused = false
     update()

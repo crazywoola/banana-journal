@@ -46,14 +46,18 @@ final class Notebook {
     private struct References: Sendable {
         let tags: Set<String>
         let all: Set<String>
+        let cited: [UUID]
 
         init(_ entry: JournalEntry) {
             tags = Set(entry.tags)
             all = tags.union(entry.topics)
+            cited = JournalReference.targets(in: entry.text).filter { $0 != entry.id }
         }
     }
 
     private var topicsByEntry = [UUID: References]()
+    private var positions = [UUID: Int]()
+    private var backlinks = [UUID: [UUID]]()
     private(set) var taggedNames = Set<String>()
     private(set) var readOnly = false
     var problem: String?
@@ -103,7 +107,7 @@ final class Notebook {
     private(set) var savingBatch = false
     private(set) var frequentTopics: [String] = []
     private static let setupKey = "preparedLibrary.v1"
-    private static let tagVersionKey = "tagSyntax.v2"
+    private static let tagVersionKey = "tagSyntax.v3"
     private(set) var workspaceID = UUID()
     private(set) var resettingWorkspace = false
     func finishSetup() {
@@ -143,6 +147,7 @@ final class Notebook {
     private var syncAgain = false
     private var syncTask: Task<Void, Never>?
     private let prefs: UserDefaults
+    var insightDefaults: UserDefaults { prefs }
     private static let syncModeKey = "sync.mode"
     private static let bookmarkKey = "sync.folder"
     private static let childKey = "sync.createdSubfolder"
@@ -249,6 +254,8 @@ final class Notebook {
         var tasks = Set<UUID>()
         var unfiled = Set<UUID>()
         var lookup = [UUID: References]()
+        var positions = [UUID: Int]()
+        var backlinks = [UUID: [UUID]]()
         var taggedNames = Set<String>()
         var topics = [String: Int]()
         var frequent = [String]()
@@ -256,7 +263,8 @@ final class Notebook {
         init(_ values: [JournalEntry], previous: [UUID: String] = [:],
              linksByID: [UUID: References] = [:], open: Set<UUID> = []) {
             entries = values.sorted(by: JournalEntry.newestFirst)
-            for entry in entries where entry.deletedAt == nil {
+            for (position, entry) in entries.enumerated() where entry.deletedAt == nil {
+                positions[entry.id] = position
                 days.insert(entry.day)
                 let links: References
                 if let cached = linksByID[entry.id], previous[entry.id] == entry.text {
@@ -269,6 +277,7 @@ final class Notebook {
                 if links.all.isEmpty { unfiled.insert(entry.id) }
                 taggedNames.formUnion(links.tags)
                 lookup[entry.id] = links
+                for target in links.cited { backlinks[target, default: []].append(entry.id) }
                 for name in links.all { topics[name, default: 0] += 1 }
             }
             frequent = topics.sorted { a, b in
@@ -289,6 +298,8 @@ final class Notebook {
         days = catalog.days
         unfiled = catalog.unfiled
         topicsByEntry = catalog.lookup
+        positions = catalog.positions
+        backlinks = catalog.backlinks
         taggedNames = catalog.taggedNames
         topics = catalog.topics
         frequentTopics = catalog.frequent
@@ -318,6 +329,7 @@ final class Notebook {
                 guard version == revision else { return }
                 indexIssue = false
                 prefs.set(true, forKey: Self.tagVersionKey)
+                prefs.removeObject(forKey: "tagSyntax.v2")
             } catch {
                 guard version == revision else { return }
                 indexIssue = true
@@ -379,6 +391,42 @@ final class Notebook {
     func compose() {
         guard editing == nil else { return }
         select(.all)
+        focusEditor = true
+    }
+
+    func referenceTarget(_ id: UUID) -> JournalEntry? {
+        guard let position = positions[id], entries.indices.contains(position),
+              entries[position].id == id, entries[position].deletedAt == nil else { return nil }
+        return entries[position]
+    }
+
+    func citations(from id: UUID) -> [UUID] { topicsByEntry[id]?.cited ?? [] }
+
+    func citations(to id: UUID) -> [UUID] {
+        positions[id] == nil ? [] : backlinks[id] ?? []
+    }
+
+    /// Use the same SQLite index as global search without disturbing feed filters.
+    /// Return only IDs so that a deleted entry cannot linger in the picker.
+    func referenceResults(_ query: String, excluding excluded: UUID?) async -> [UUID] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = term.isEmpty ? nil : await search.results(for: term, revision: revision, entries: entries)
+        guard !Task.isCancelled else { return [] }
+        return entries.compactMap { item in
+            guard item.id != excluded, item.deletedAt == nil else { return nil }
+            if let matches, !matches.contains(item.id), !item.day.contains(term) { return nil }
+            return item.id
+        }
+    }
+
+    func quoteInDraft(_ id: UUID) {
+        guard canNavigate, !readOnly, let target = referenceTarget(id) else { return }
+        var next = draft
+        if next.day == nil { next.day = feed.day ?? today }
+        if !next.text.isEmpty && next.text.last?.isNewline != true { next.text += "\n" }
+        next.text += JournalReference.markdown(for: target) + "\n"
+        draft = next
+        jump += 1
         focusEditor = true
     }
 
@@ -474,7 +522,8 @@ final class Notebook {
 
     private static func forgetWorkspace(in preferences: UserDefaults) {
         // Retain unrelated preferences, the installation's replica ID and Keychain items.
-        for key in [syncModeKey, bookmarkKey, childKey, syncDateKey, tagVersionKey,
+        InsightPreferences.reset(in: preferences)
+        for key in [syncModeKey, bookmarkKey, childKey, syncDateKey, tagVersionKey, "tagSyntax.v2",
                     "appearance", "writingSize", "writingSerif", "showMenuExtra",
                     "calendarOpen", "topicsOpen"] {
             preferences.removeObject(forKey: key)

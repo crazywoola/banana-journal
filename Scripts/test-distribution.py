@@ -1,0 +1,44 @@
+"""Offline regression checks for the public download paths and update metadata."""
+import base64
+import json
+from pathlib import Path
+import plistlib
+import re
+import tempfile
+import xml.etree.ElementTree as ET
+
+from appcast import make_feed, RELEASES, SPARKLE
+
+root = Path(__file__).resolve().parents[1]
+mac = plistlib.loads((root / "Config/Mac.plist").read_bytes())
+assert len(base64.b64decode(mac["SUPublicEDKey"], validate=True)) == 32
+assert mac["SURequireSignedFeed"] and mac["SUVerifyUpdateBeforeExtraction"]
+assert mac["SUEnableInstallerLauncherService"] and not mac["SUAllowsPackageUpdates"]
+assert mac["SUFeedURL"] == RELEASES + "/latest/download/appcast.xml"
+project = (root / "project.yml").read_text()
+version = re.search(r'MARKETING_VERSION: "([0-9.]+)"', project)[1]
+build = re.search(r'CURRENT_PROJECT_VERSION: (\d+)', project)[1]
+minimum = re.search(r'macOS: "([0-9.]+)"', project)[1]
+pin = root / "BananaJournal.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+sparkle = next(p for p in json.loads(pin.read_text())["pins"] if p["identity"] == "sparkle")
+assert sparkle["location"] == "https://github.com/sparkle-project/Sparkle"
+assert 'exactVersion: "' + sparkle["state"]["version"] + '"' in project
+with tempfile.TemporaryDirectory() as folder:
+    dmg = Path(folder) / f"BananaJournal-{version}-universal.dmg"
+    dmg.write_bytes(b"test")
+    notes = "Test <preview> & \u66f4\u65b0"
+    feed = make_feed(dmg, build, minimum, "fixture", notes)
+    item = ET.fromstring(ET.tostring(feed.getroot())).find("channel/item")
+    ns = "{" + SPARKLE + "}"
+    assert item.findtext(ns + "version") == build
+    assert item.findtext(ns + "minimumSystemVersion") == minimum
+    assert item.findtext(ns + "shortVersionString") == version
+    assert item.findtext("description") == notes
+    archive = item.find("enclosure")
+    assert archive.get("length") == str(dmg.stat().st_size)
+    assert archive.get(ns + "edSignature") == "fixture"
+    url = RELEASES + f"/download/v{version}/{dmg.name}"
+    assert archive.get("url") == url
+    for path in ["README.md", "README.en.md", "Site/index.html"]:
+        assert url in (root / path).read_text(), "Update the download link in " + path
+print("Update metadata and public download links match the build")

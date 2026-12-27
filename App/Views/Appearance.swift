@@ -49,32 +49,198 @@ struct ToolButton: View {
     var active = false
     var size: CGFloat = 16
     var action: () -> Void
-    @State private var hover = false
+    @Environment(\.isEnabled) private var enabled
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .environment(\.locale, Locale(identifier: "en_US"))
-                .font(.system(size: size, weight: .medium))
-                .foregroundStyle(active ? Color.leaf : .quiet)
-                .frame(width: JournalStyle.tool, height: JournalStyle.tool)
-                .background(active || hover ? Color.selection : .clear, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
-                .contentShape(Rectangle())
+            JournalMenuIcon(icon: icon, size: size, active: active)
         }
-        .buttonStyle(.plain).onHover { hover = $0 }.help(label).accessibilityLabel(label)
+        .buttonStyle(.plain).journalHover().opacity(enabled ? 1 : 0.5)
+        .help(label).accessibilityLabel(label)
+    }
+}
+
+/// Icon-only actions and menus have the same hit target. Only text menus
+/// disclose with an arrow, so the system menu indicator never appears twice.
+struct JournalMenuIcon: View {
+    let icon: String
+    var size: CGFloat = 15
+    var active = false
+
+    var body: some View {
+        Image(systemName: icon)
+            .environment(\.locale, Locale(identifier: "en_US"))
+            .font(.system(size: size, weight: .medium))
+            .foregroundStyle(active ? Color.leaf : .quiet)
+            .frame(width: JournalStyle.tool, height: JournalStyle.tool)
+            .background(active ? Color.selection : .clear,
+                        in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
+            .contentShape(Rectangle())
+    }
+}
+
+struct JournalMenuLabel: View {
+    let title: String
+    var icon: String?
+    var active = false
+    var fillsWidth = false
+    var iconColor: Color?
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let icon {
+                Image(systemName: icon).foregroundStyle(iconColor ?? (active ? .leaf : .quiet))
+            }
+            Text(verbatim: title).lineLimit(1).truncationMode(.middle)
+            if fillsWidth { Spacer(minLength: 0) }
+            Image(systemName: JournalIcon.expand).font(JournalStyle.menuChevron)
+                .foregroundStyle(active ? Color.leaf : .hint).accessibilityHidden(true)
+        }
+        .font(JournalStyle.TypeStyle.label)
+        .foregroundStyle(active ? Color.leaf : .quiet)
+        .padding(.horizontal, JournalStyle.Space.small)
+        .frame(minHeight: JournalStyle.tool)
+        .background(active ? Color.selection : .clear,
+                    in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
+        .contentShape(Rectangle())
+    }
+}
+
+struct JournalSheetHeader: View {
+    let title: String
+    var close: () -> Void
+
+    var body: some View {
+        HStack(spacing: JournalStyle.Space.medium) {
+            Text(verbatim: title).font(JournalStyle.TypeStyle.sheetTitle)
+                .foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            ToolButton(icon: JournalIcon.close, label: "关闭", action: close)
+        }
+    }
+}
+
+struct JournalSearchField: View {
+    let title: String
+    @Binding var text: String
+    let focused: FocusState<Bool>.Binding
+    var identifier: String?
+    var hint: String?
+
+    var body: some View {
+        HStack(spacing: JournalStyle.Space.small) {
+            Image(systemName: JournalIcon.search).foregroundStyle(focused.wrappedValue ? Color.leaf : .hint)
+                .accessibilityHidden(true)
+            TextField(title, text: $text, prompt: Text(verbatim: title).foregroundColor(.hint))
+                .textFieldStyle(.plain)
+                .foregroundStyle(Color.ink)
+                .focused(focused)
+                .onSubmit { focused.wrappedValue = false }
+                .accessibilityIdentifier(identifier ?? title)
+                #if os(macOS)
+                .onExitCommand { text = ""; focused.wrappedValue = false }
+                #else
+                .submitLabel(.search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                #endif
+            if !text.isEmpty {
+                ToolButton(icon: JournalIcon.clear, label: "清除搜索", size: 14) {
+                    text = ""
+                    focused.wrappedValue = true
+                }
+            } else if let hint, !focused.wrappedValue {
+                Text(verbatim: hint).font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.hint)
+                    .padding(.trailing, JournalStyle.Space.small).accessibilityHidden(true)
+            }
+        }
+        .font(JournalStyle.TypeStyle.body)
+        .padding(.leading, JournalStyle.Space.medium).padding(.trailing, JournalStyle.Space.tight)
+        .frame(minHeight: JournalStyle.searchHeight)
+        .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
+        .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.row)
+            .strokeBorder(focused.wrappedValue ? Color.leaf : .hairline).allowsHitTesting(false))
+    }
+}
+
+struct JournalMoodPicker: View {
+    @Binding var mood: String?
+    var close: () -> Void
+
+    var body: some View {
+        VStack(spacing: JournalStyle.Space.medium) {
+            HStack(spacing: JournalStyle.Space.tight) {
+                ForEach(JournalMood.all, id: \.emoji) { item in
+                    Button { mood = item.emoji; close() } label: {
+                        VStack(spacing: 6) {
+                            Text(item.emoji).font(.system(size: 24))
+                            Text(item.name).font(JournalStyle.TypeStyle.caption)
+                                .foregroundStyle(mood == item.emoji ? Color.leaf : .quiet)
+                        }
+                        .frame(width: 40, height: 58)
+                        .background(mood == item.emoji ? Color.selection : .clear,
+                                    in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).journalHover().accessibilityLabel(item.name)
+                    .accessibilityAddTraits(mood == item.emoji ? .isSelected : [])
+                }
+            }
+            if mood != nil {
+                Button("清除心情") { mood = nil; close() }
+                    .buttonStyle(.plain).font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+            }
+        }
+        .journalPopover()
+    }
+}
+
+struct JournalCount: View {
+    let value: Int
+    var active = false
+
+    var body: some View {
+        Text(String(value)).font(JournalStyle.TypeStyle.count).monospacedDigit()
+            .foregroundStyle(active ? Color.leaf : .quiet)
+            .padding(.horizontal, 7).frame(minWidth: 24, minHeight: 21)
+            .background(active ? Color.paper : .panel, in: Capsule())
+    }
+}
+
+private struct JournalHover: ViewModifier {
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+    let color: Color
+
+    func body(content: Content) -> some View {
+        content.background(hovering && enabled ? color : .clear,
+                           in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
+            .onHover { hovering = $0 }
     }
 }
 
 extension View {
+    func journalHover(_ color: Color = .selection) -> some View {
+        modifier(JournalHover(color: color))
+    }
+
     func sheetSize(_ width: CGFloat, _ height: CGFloat) -> some View {
         #if os(macOS)
-        frame(width: width, height: height)
+        frame(width: width, height: height).background(Color.canvas)
         #else
-        self
+        background(Color.canvas).presentationBackground(Color.canvas)
+            .presentationDragIndicator(.visible)
         #endif
     }
 
+    func journalPopover() -> some View {
+        padding(JournalStyle.Space.regular)
+            .foregroundStyle(Color.ink).tint(Color.leaf)
+            .background(Color.paper).presentationBackground(Color.paper)
+            .presentationCompactAdaptation(.popover)
+    }
+
     func quietMenu() -> some View {
-        self.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        self.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuOrder(.fixed).journalHover()
     }
 }
 

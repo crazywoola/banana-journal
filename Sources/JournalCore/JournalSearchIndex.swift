@@ -6,6 +6,29 @@ import SQLite3
 enum JournalSearchIndex {
     static func prepare(_ db: OpaquePointer) throws {
         guard try !hasIndex(db) else { return }
+        try build(db)
+    }
+
+    /// Only check coverage when opening a cache, never on each keystroke.
+    /// Existing table names alone do not prove all notes were indexed.
+    static func repairIfIncomplete(_ db: OpaquePointer) throws {
+        guard try hasIndex(db) else { return }
+        let coverage = try DatabaseStatement(db, """
+            SELECT (SELECT count(*) FROM entries) = (SELECT count(*) FROM search_ids)
+                AND NOT EXISTS (
+                    SELECT 1 FROM entries e
+                    LEFT JOIN search_ids s ON s.id=e.id
+                    LEFT JOIN search_grams g ON g.rowid=s.seq
+                    WHERE g.rowid IS NULL
+                )
+            """)
+        guard try coverage.next() else { throw JournalError.invalid }
+        let complete = sqlite3_column_int(coverage.raw, 0) == 1
+        _ = try coverage.next()
+        if !complete { try build(db) }
+    }
+
+    private static func build(_ db: OpaquePointer) throws {
         // A search can precede the first update. Keep initialization atomic in that
         // case, too, so a failed backfill cannot leave a partially populated index.
         try DatabaseStatement(db, "SAVEPOINT create_search").run([])

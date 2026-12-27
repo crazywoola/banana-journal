@@ -1,11 +1,15 @@
 import SwiftUI
 import JournalCore
+#if os(macOS)
+import Sparkle
+#endif
 
 @main
 struct BananaJournalApp: App {
     @State private var book = Notebook()
     @AppStorage("appearance") private var appearance = JournalAppearance.system
     #if os(macOS)
+    @StateObject private var updates = JournalUpdates()
     @AppStorage("writingSize") private var writingSize = JournalStyle.defaultWritingSize
     @AppStorage("showMenuExtra") private var showMenuExtra = true
     #endif
@@ -20,6 +24,13 @@ struct BananaJournalApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: 1040, height: 760)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…") { updates.check() }
+                    .disabled(!updates.canCheck || book.resettingWorkspace || book.importing || book.savingBatch)
+                Toggle("自动检查更新", isOn: Binding(
+                    get: { updates.automatic }, set: { updates.setAutomatic($0) }
+                ))
+            }
             CommandGroup(after: .toolbar) {
                 Button(book.writing ? "退出专注写作" : "专注写作") { book.toggleWriting() }
                     .keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!book.canFocusWrite)
@@ -93,3 +104,26 @@ struct BananaJournalApp: App {
             #endif
     }
 }
+
+#if os(macOS)
+/// Keep the controller alive for the lifetime of the app, including menu-bar-only use.
+@MainActor
+private final class JournalUpdates: ObservableObject {
+    private let controller: SPUStandardUpdaterController
+    @Published private(set) var canCheck = false
+    @Published private(set) var automatic = false
+
+    init() {
+        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil,
+                                                  userDriverDelegate: nil)
+        controller.updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
+        controller.updater.publisher(for: \.automaticallyChecksForUpdates).assign(to: &$automatic)
+    }
+
+    func check() { controller.updater.checkForUpdates() }
+
+    func setAutomatic(_ enabled: Bool) {
+        controller.updater.automaticallyChecksForUpdates = enabled
+    }
+}
+#endif

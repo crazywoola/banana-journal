@@ -56,4 +56,16 @@ final class TopicGraphTests: XCTestCase {
         XCTAssertEqual(graph.neighborhood().nodes.count, 7)
         XCTAssertEqual(graph.neighborhood().edges.count, 21)
     }
+
+    func testOnlyProseAroundMultilineCodeCreatesEdges() {
+        let sample = entry("[[真实]] ``示例 ` [[隐藏]]\r\n#隐藏 [[样例]]`` [[关联]]")
+        XCTAssertEqual(sample.linkedTopics, ["真实", "关联"])
+        XCTAssertEqual(TopicGraph(entries: [sample]).neighborhood().edges.count, 1)
+    }
+
+    func testIndentedExamplesAreExcludedFromBulkTopicActions() {
+        let sample = entry("    [[代码]] #代码\n\t[[方法]]\n[[正文]]")
+        XCTAssertEqual(sample.linkedTopics, ["正文"])
+        XCTAssertThrowsError(try TagLibrary(entries: [sample]).applying(.trash, to: "代码", current: [sample]))
+    }
 }

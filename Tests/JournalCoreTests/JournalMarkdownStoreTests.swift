@@ -237,4 +237,21 @@ final class JournalMarkdownStoreTests: XCTestCase {
         XCTAssertThrowsError(try disk.save([JournalEntry(day: "2026-04-01", text: "保护")]))
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
     }
+
+    func testExternalIndexEditDuringBatchCommitIsNotOverwritten() throws {
+        let rows = ["2025-01-01", "2025-01-02"].map { JournalEntry(day: $0, text: "记录") }
+        try disk.save(rows)
+        let url = metadata
+        let external = Data("外部恢复中的索引".utf8)
+        let changed = rows.map { item -> JournalEntry in
+            var copy = item
+            copy.text += "编辑"
+            return copy
+        }
+        XCTAssertThrowsError(try disk.save(changed) { done, _ in
+            if done == 1 { try? external.write(to: url, options: .atomic) }
+        })
+        XCTAssertEqual(try Data(contentsOf: url), external)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: undo.path))
+    }
 }

@@ -22,13 +22,16 @@ struct OrganizePanel: View {
         !target.contains(where: { "[]|\n\r".contains($0) }) && target.count <= 80
     }
 
+    private var hasTopic: Bool { !target.isEmpty && entry.topics.contains(target) }
+
+    private var canSave: Bool {
+        validTopic && (!selected.isEmpty || (!target.isEmpty && !hasTopic) || !task.isEmpty) &&
+            !book.readOnly && !book.savingBatch && !book.importing
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Label("整理这条记录", systemImage: JournalIcon.organize).font(.system(size: 19, weight: .semibold))
-                Spacer()
-                ToolButton(icon: JournalIcon.close, label: "关闭") { dismiss() }
-            }.padding(22)
+            JournalSheetHeader(title: "整理这条记录") { dismiss() }.padding(20)
             ScrollView {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
                     Text(verbatim: String(entry.text.prefix(180)))
@@ -39,7 +42,7 @@ struct OrganizePanel: View {
                             Image(systemName: JournalIcon.insights)
                             Text("关联洞察").fontWeight(.medium)
                             Spacer()
-                            Text("OpenAI").font(.system(size: 12))
+                            Text("发送前确认").font(JournalStyle.TypeStyle.caption)
                             Image(systemName: JournalIcon.forward).font(.caption)
                         }
                         .padding(13).foregroundStyle(Color.leaf)
@@ -59,7 +62,8 @@ struct OrganizePanel: View {
                             TextField("例如  城市观察", text: $topic)
                                 .textFieldStyle(.roundedBorder)
                             if !target.isEmpty {
-                                Text(validTopic ? "将在文末添加 [[\(target)]]" : "主题不能包含方括号、竖线或换行，最多 80 字。")
+                                Text(hasTopic ? "这条记录已经关联该主题。" :
+                                     validTopic ? "将在文末添加 [[\(target)]]" : "主题不能包含方括号、竖线或换行，最多 80 字。")
                                     .font(.footnote).foregroundStyle(validTopic ? Color.quiet : .orange)
                             }
                         }
@@ -92,14 +96,14 @@ struct OrganizePanel: View {
                     } else {
                         ProgressView().controlSize(.small)
                     }
-                }.font(.system(size: 15)).padding(.horizontal, 22).padding(.bottom, 18)
-            }
+                }.font(.system(size: 15)).padding(.horizontal, 20).padding(.bottom, 18).journalScrollContent()
+            }.scrollDismissesKeyboard(.interactively)
             HStack {
                 Button("先不整理") { dismiss() }.buttonStyle(.plain).foregroundStyle(Color.quiet)
                 Spacer()
                 Button("保存") { apply() }
                     .buttonStyle(JournalButton())
-                    .disabled(!validTopic || (selected.isEmpty && target.isEmpty && task.isEmpty))
+                    .disabled(!canSave)
             }.padding(20)
         }
         .background(Color.canvas).foregroundStyle(Color.ink).sheetSize(480, 584)
@@ -126,6 +130,7 @@ struct OrganizePanel: View {
     }
 
     private func apply() {
+        guard canSave else { return }
         guard let current = book.entries.first(where: { $0.id == entry.id && $0.deletedAt == nil }),
               current.text == entry.text else {
             issue = "记录已更新，请关闭后重新整理。"
@@ -149,11 +154,7 @@ struct ReviewPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("一周回顾").font(.system(size: 21, weight: .bold))
-                Spacer()
-                ToolButton(icon: JournalIcon.close, label: "关闭") { dismiss() }
-            }.padding(.horizontal, 22).padding(.vertical, 19)
+            JournalSheetHeader(title: "一周回顾") { dismiss() }.padding(20)
             ScrollView {
                 if let week {
                     VStack(alignment: .leading, spacing: 17) {
@@ -184,11 +185,13 @@ struct ReviewPanel: View {
                                     book.select(.topic(name))
                                 } label: {
                                     HStack {
-                                        Text("# " + name).lineLimit(1)
+                                        Image(systemName: book.taggedNames.contains(name) ? JournalIcon.tag : JournalIcon.link)
+                                        Text(verbatim: name).lineLimit(1).truncationMode(.middle)
                                         Spacer()
                                         Image(systemName: JournalIcon.viewRecords)
-                                    }.foregroundStyle(Color.leaf).contentShape(Rectangle())
-                                }.buttonStyle(.plain)
+                                    }.frame(minHeight: JournalStyle.rowHeight).padding(.horizontal, JournalStyle.Space.small)
+                                        .foregroundStyle(Color.leaf).contentShape(Rectangle())
+                                }.buttonStyle(.plain).journalHover().help(name)
                             }
                         }
                         Text("这周哪件小事最值得记住？有什么值得继续做？")
@@ -198,8 +201,8 @@ struct ReviewPanel: View {
                             book.draft.text += week.writingPrompt
                             if book.draft.day == nil { book.draft.day = book.today }
                             book.compose()
-                        }.buttonStyle(JournalButton())
-                    }.padding(.horizontal, 22).padding(.bottom, 20)
+                        }.buttonStyle(JournalButton()).disabled(book.readOnly)
+                    }.padding(.horizontal, 20).padding(.bottom, 20).journalScrollContent()
                 } else {
                     ProgressView().padding()
                 }

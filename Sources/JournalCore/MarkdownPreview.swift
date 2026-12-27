@@ -24,6 +24,37 @@ public enum MarkdownPreview {
         return copy
     }
 
+    /// The preview's rendering budget must not hide a task from the sidebar
+    /// or weekly review. Scan one line at a time and stop at the first hit.
+    static func hasOpenTask(in text: String) -> Bool {
+        guard text.contains("[ ]") else { return false }
+        var remaining = text[...]
+        var fence: Substring?
+        while !remaining.isEmpty {
+            let end = remaining.firstIndex(where: \.isNewline) ?? remaining.endIndex
+            let line = remaining[..<end]
+            remaining = end == remaining.endIndex ? remaining[end...] : remaining[remaining.index(after: end)...]
+            if let open = fence {
+                if closes(line, fence: open) { fence = nil }
+                continue
+            }
+            let content = line.drop { $0 == " " || $0 == "\t" }
+            if let open = openingFence(content) { fence = open; continue }
+            if content.contains("[ ]"), taskMarker(listItem(content).rest)?.value == " " { return true }
+        }
+        return false
+    }
+
+    private static func listItem(_ content: Substring) -> (bullet: Substring?, rest: Substring) {
+        let bullet = content.prefixMatch(of: #/([-*+]|[0-9]{1,9}[.)])(?:[ \t]+|$)/#)
+        return (bullet?.1, content[(bullet?.range.upperBound ?? content.startIndex)...])
+    }
+
+    private static func taskMarker(_ rest: Substring) -> (value: Substring, end: String.Index)? {
+        guard rest.first == "[", let task = rest.prefixMatch(of: #/\[([ xX])\](?:[ \t]+|$)/#) else { return nil }
+        return (task.1, task.range.upperBound)
+    }
+
     /// Use the preview's own scanner for toggles so a literal checkbox in code is never edited.
     private static func parse(_ text: String, taskLine: Int?) -> (blocks: [Block], checkbox: String.Index?) {
         let fallback = Block(id: 0, text: text, kind: .prose, indent: 0)
@@ -70,14 +101,13 @@ public enum MarkdownPreview {
                 kind = .quote
                 body = String(content.dropFirst().drop(while: \.isWhitespace))
             } else {
-                let bullet = content.prefixMatch(of: #/([-*+]|[0-9]{1,9}[.)])(?:[ \t]+|$)/#)
-                let rest = content[(bullet?.range.upperBound ?? content.startIndex)...]
-                if rest.first == "[", let task = rest.prefixMatch(of: #/\[([ xX])\](?:[ \t]+|$)/#) {
-                    kind = .task(task.1 != " ")
-                    body = String(rest[task.range.upperBound...])
-                    if id == taskLine { checkbox = task.1.startIndex }
+                let (bullet, rest) = listItem(content)
+                if let task = taskMarker(rest) {
+                    kind = .task(task.value != " ")
+                    body = String(rest[task.end...])
+                    if id == taskLine { checkbox = task.value.startIndex }
                 } else if let bullet {
-                    kind = .bullet(bullet.1.count == 1 ? "•" : String(bullet.1))
+                    kind = .bullet(bullet.count == 1 ? "•" : String(bullet))
                     body = String(rest)
                 } else {
                     continue
@@ -91,14 +121,14 @@ public enum MarkdownPreview {
         return (result, checkbox)
     }
 
-    private static func openingFence(_ content: Substring) -> Substring? {
+    static func openingFence(_ content: Substring) -> Substring? {
         guard let mark = content.first, mark == "`" || mark == "~" else { return nil }
         let run = content.prefix(while: { $0 == mark })
         guard run.count >= 3, mark != "`" || !content[run.endIndex...].contains("`") else { return nil }
         return run
     }
 
-    private static func closes(_ line: Substring, fence: Substring) -> Bool {
+    static func closes(_ line: Substring, fence: Substring) -> Bool {
         let content = line.drop(while: \.isWhitespace)
         return content.hasPrefix(fence)
             && content.drop(while: { $0 == fence.first }).allSatisfy(\.isWhitespace)

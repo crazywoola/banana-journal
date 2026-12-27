@@ -109,6 +109,8 @@ private enum WorkspaceChecks {
 
     static func resetAndRestart(_ local: URL) async throws {
         let p = prefs()
+        try InsightPreferences(provider: .deepSeek).save(in: p)
+        p.set(true, forKey: "tagSyntax.v2")
         let disk = try seed(local)
         let damaged = local.appending(path: "Draft.json.damaged-" + UUID().uuidString)
         try Data("damaged old draft".utf8).write(to: damaged)
@@ -134,6 +136,10 @@ private enum WorkspaceChecks {
         try await Task.sleep(for: .milliseconds(350))
         try await waitForIndex(book)
         book.flushDraft()
+        try expect(InsightPreferences.load(in: book.insightDefaults) == InsightPreferences(),
+                   "The previous AI destination survived a reset")
+        try expect(!p.bool(forKey: "tagSyntax.v2") && p.bool(forKey: "tagSyntax.v3"),
+                   "New workspace did not complete the tag index upgrade")
         try expect(book.workspaceID != workspace && !book.readOnly && !book.syncing, "Workspace identity/latches")
         try expect(book.entries.isEmpty && book.visible.isEmpty && book.days.isEmpty, "Entries or dates remained")
         try expect(book.unfiled.isEmpty && book.tasks.isEmpty && book.topics.isEmpty &&
@@ -226,7 +232,7 @@ private enum WorkspaceChecks {
 
     static func corruptDatabase(_ local: URL) async throws {
         let p = prefs()
-        p.set(true, forKey: "tagSyntax.v2")
+        p.set(true, forKey: "tagSyntax.v3")
         _ = try seed(local)
         let db = local.appending(path: "Journal.sqlite")
         try Data("broken search cache".utf8).write(to: db)
@@ -267,6 +273,49 @@ private enum WorkspaceChecks {
         try await waitForIndex(restart)
     }
 
+    static func references(_ root: URL) async throws {
+        let store = prefs()
+        let book = Notebook(directory: root, preferences: store)
+        let a = JournalEntry(day: day, text: "Café 散步")
+        let link = JournalReference.markdown(for: a)
+        let b = JournalEntry(day: "2026-01-02", text: "Two links to one target \(link) \(link)")
+        let backlink = JournalReference.markdown(for: b)
+        try expect(book.commit([b, a]), "Seed reference pair")
+        try await waitForIndex(book)
+        try expect(book.citations(from: b.id) == [a.id], "Deduplicate repeated links")
+        try expect(book.citations(to: a.id) == [b.id], "Resolve inbound links")
+        try expect(await book.referenceResults("Café 步", excluding: nil) == [a.id], "Find target via SQLite")
+        try expect(await book.referenceResults("2026-01-02", excluding: nil) == [b.id], "Find target by date")
+        try expect(await book.referenceResults("", excluding: b.id) == [a.id], "Hide self in inline picker")
+        book.draft.text = "My draft"
+        book.draft.day = "2026-01-03"
+        book.quoteInDraft(a.id)
+        try expect(book.draft.text == "My draft\n" + link + "\n" && book.draft.day == "2026-01-03",
+                   "Append reference without replacing draft or date")
+        book.startEditing(b)
+        let before = book.draft
+        book.quoteInDraft(a.id)
+        try expect(book.draft == before, "Protect unfinished inline edit")
+        book.finishEditing()
+        try expect(book.change(a.id) { $0.text = "Updated \(link) \(backlink)" }, "Edit target")
+        try expect(book.citations(from: a.id) == [b.id] && book.citations(to: b.id) == [a.id],
+                   "Allow cycles but ignore self-references")
+        try expect(book.change(a.id) { $0.deletedAt = Date() }, "Trash target")
+        try expect(book.referenceTarget(a.id) == nil && book.citations(to: b.id).isEmpty,
+                   "Hide trashed content and its backlinks")
+        try expect(book.citations(from: b.id) == [a.id], "Keep the original ID for a missing target")
+        try expect(book.change(a.id) { $0.deletedAt = nil }, "Restore target")
+        try await waitForIndex(book)
+        try await book.rebuildIndex()
+        try await waitForIndex(book)
+        try expect(book.citations(to: a.id) == [b.id] && book.referenceTarget(a.id)?.text.hasPrefix("Updated") == true,
+                   "Restore linked content after reindexing")
+        try await book.resetWorkspace()
+        try await waitForIndex(book)
+        try expect(book.citations(to: a.id).isEmpty && book.citations(from: b.id).isEmpty &&
+                   book.referenceTarget(a.id) == nil, "Disconnect references on reset")
+    }
+
     static func main() async {
         do {
             let root = URL(filePath: files.currentDirectoryPath, directoryHint: .isDirectory)
@@ -278,6 +327,7 @@ private enum WorkspaceChecks {
             let marker = Data("remote fixture".utf8)
             try marker.write(to: external)
             try await staleSearch(root.appending(path: "search"))
+            try await references(root.appending(path: "references"))
             try await resetAndRestart(root.appending(path: "local"))
             try await refusals(root.appending(path: "rejection"), outside: external)
             try await corruptDatabase(root.appending(path: "bad-db"))

@@ -22,7 +22,7 @@ xcodebuild test -project BananaJournal.xcodeproj -scheme BananaJournalIOS \
   -destination 'platform=iOS Simulator,name=iPhone 17' -parallel-testing-enabled NO
 ```
 
-修改编辑器时，请在两端手测中文组词、换行、光标位置和系统听写。调整导入或同步时，请覆盖重复导入、离线编辑和数据冲突。测试 OpenAI 集成时请使用模拟响应和合成数据，不向 CI 提供真实密钥，不在日志里输出请求头或日记。请在 PR 中列出验证结果和未测项。
+修改编辑器时，请在两端手测中文组词、换行、光标位置和系统听写。调整导入或同步时，请覆盖重复导入、离线编辑和数据冲突。测试 OpenAI 和 DeepSeek 集成时请使用模拟响应和合成数据，不向 CI 提供真实密钥，不在日志里输出请求头或日记。请在 PR 中列出验证结果和未测项。
 
 ## 签名和发布
 

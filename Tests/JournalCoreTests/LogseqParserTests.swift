@@ -46,4 +46,9 @@ final class LogseqParserTests: XCTestCase {
         XCTAssertEqual(LogseqParser.blocks("日记\n\n**重点**\n-1 度\n- 新内容", isOrg: false),
                        ["日记\n\n**重点**\n-1 度", "新内容"])
     }
+
+    func testInlineTripleBackticksDoNotSwallowFollowingBlocks() {
+        XCTAssertEqual(LogseqParser.blocks("- ```code```\n- 继续\n- 结束", isOrg: false),
+                       ["```code```", "继续", "结束"])
+    }
 }

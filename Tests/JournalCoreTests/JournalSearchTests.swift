@@ -91,4 +91,15 @@ final class JournalSearchTests: XCTestCase {
         try database.update([note])
         XCTAssertEqual(try database.search("索引重建"), [note.id])
     }
+
+    func testReopenRepairsPartialSearchIndex() throws {
+        let rows = [note("会议内容"), note("明天计划")]
+        try database.update(rows)
+        XCTAssertEqual(sqlite3_exec(database.db, "DELETE FROM search_grams WHERE rowid=1", nil, nil, nil), SQLITE_OK)
+        database = nil
+        database = try JournalDatabase(url: url)
+        try database.update(rows)
+        XCTAssertEqual(try database.search("会议"), [rows[0].id])
+        XCTAssertEqual(try database.search("明天"), [rows[1].id])
+    }
 }

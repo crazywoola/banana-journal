@@ -9,6 +9,9 @@ options:
 packages:
   JournalCore:
     path: .
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: "2.11.1"
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -17,8 +20,8 @@ settings:
     INFOPLIST_KEY_CFBundleDisplayName: 蕉记
     PRODUCT_NAME: BananaJournal
     PRODUCT_BUNDLE_IDENTIFIER: com.crazywoola.BananaJournal
-    CURRENT_PROJECT_VERSION: 4
-    MARKETING_VERSION: "1.3.0"
+    CURRENT_PROJECT_VERSION: 5
+    MARKETING_VERSION: "1.4.0"
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
     SWIFT_EMIT_LOC_STRINGS: YES
@@ -40,9 +43,16 @@ targets:
   BananaJournalMac:
     templates: [App]
     platform: macOS
+    sources:
+      - path: Docs/Sparkle-LICENSE.txt
+        buildPhase: resources
+    dependencies:
+      - package: Sparkle
+        product: Sparkle
     settings:
       base:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_FILE: Config/Mac.plist
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_ENTITLEMENTS: Config/Mac.entitlements
         CODE_SIGN_IDENTITY: "-"

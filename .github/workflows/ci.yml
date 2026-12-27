@@ -24,6 +24,8 @@ jobs:
         run: python3 Scripts/check-secrets.py --all
       - name: Test credential checks with synthetic data
         run: python3 Scripts/test-secrets.py
+      - name: Verify Sparkle metadata and website download paths
+        run: python3 Scripts/test-distribution.py
       - name: Test native macOS editor
         run: Scripts/test-editor.sh
       - name: Test workspace reset and restart

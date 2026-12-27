@@ -106,12 +106,13 @@ public enum LogseqImporter {
                 var explicitIDs = Set<String>()
                 let blocks = LogseqParser.blocks(text, isOrg: candidate.isOrg).map { text in
                     var sourceID: String?
-                    if let id = blockID(text), explicitIDs.insert(id).inserted {
+                    if let id = LogseqParser.blockID(text, isOrg: candidate.isOrg), explicitIDs.insert(id).inserted {
                         sourceID = key + "|id:" + id
                     }
                     return LogseqBlock(text: text, hash: digest(text), explicitID: sourceID)
                 }
-                documents.append(LogseqDocument(key: key, day: date.day, noon: date.noon, blocks: blocks))
+                documents.append(LogseqDocument(key: key, day: date.day, noon: date.noon,
+                                                 isOrg: candidate.isOrg, blocks: blocks))
             } catch {
                 issues.append("无法读取 \(name)，请检查权限及文件是否已下载。")
             }
@@ -124,19 +125,6 @@ public enum LogseqImporter {
     private static func isDirectory(_ url: URL) -> Bool {
         let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isAliasFileKey])
         return values?.isDirectory == true && values?.isSymbolicLink != true && values?.isAliasFile != true
-    }
-
-    /// Look only at the block's own property lines, never its children's IDs.
-    private static func blockID(_ text: String) -> String? {
-        guard text.contains("\n") else { return nil }
-        for line in text.split(separator: "\n").dropFirst() {
-            let property = line.trimmingCharacters(in: .whitespaces)
-            if property.lowercased().hasPrefix("id::") || property.lowercased().hasPrefix(":id:") {
-                return UUID(uuidString: property.dropFirst(4).trimmingCharacters(in: .whitespaces))?.uuidString
-            }
-            if property.hasPrefix("- ") || (!property.contains("::") && !property.hasPrefix(":")) { break }
-        }
-        return nil
     }
 }
 
@@ -154,6 +142,7 @@ fileprivate struct LogseqDocument: Sendable {
     let key: String
     let day: String
     let noon: Date
+    let isOrg: Bool
     let blocks: [LogseqBlock]
 
     /// Count all source occurrences, including edits a user can opt out of applying.
@@ -177,14 +166,26 @@ fileprivate struct LogseqDocument: Sendable {
         var byLocal = [String: [Int]]()
         for index in old.indices.reversed() {
             guard let id = old[index].sourceID else { continue }
-            if id.contains("|id:") {
+            // Before 1.4, code samples could claim the UUID of a genuine
+            // block, and a first-line ID was saved under a content hash.
+            // Recognize both without changing any previously imported UUID.
+            let text = old[index].text
+            let explicit = id.contains("|id:")
+            if explicit && !LogseqParser.startsWithCode(text, isOrg: isOrg) {
                 byID[id] = index
             } else if let hash = old[index].sourceHash {
-                let current = digest(old[index].text)
+                let current = digest(text)
                 if current == hash {
-                    byID[id] = index
+                    if !explicit { byID[id] = index }
+                    if let uuid = LogseqParser.blockID(text, isOrg: isOrg) {
+                        let alias = key + "|id:" + uuid
+                        if byID[alias] == nil { byID[alias] = index }
+                    }
                     byHash[hash, default: []].append(index)
                 } else {
+                    // An editor may have deliberately changed a real block
+                    // into code. Its original source ID must still match.
+                    if explicit { byID[id] = index }
                     byOriginal[hash, default: []].append(index)
                     byLocal[current, default: []].append(index)
                 }
@@ -197,8 +198,8 @@ fileprivate struct LogseqDocument: Sendable {
                   taken.insert(index).inserted else { return nil }
             return index
         }
-        func assign(_ candidates: inout [String: [Int]]) {
-            for i in blocks.indices where positions[i] == nil && blocks[i].explicitID == nil {
+        func assign(_ candidates: inout [String: [Int]], includeExplicit: Bool = false) {
+            for i in blocks.indices where positions[i] == nil && (includeExplicit || blocks[i].explicitID == nil) {
                 while let index = candidates[blocks[i].hash]?.popLast() {
                     if taken.insert(index).inserted {
                         positions[i] = index
@@ -208,7 +209,9 @@ fileprivate struct LogseqDocument: Sendable {
             }
         }
         assign(&byHash)
-        assign(&byOriginal)
+        // A locally edited legacy row can still match an unchanged source
+        // byte-for-byte, even if it now has a recognized property on line one.
+        assign(&byOriginal, includeExplicit: true)
         // A local edit and a source edit may have converged. Only consider current
         // text after consuming every unchanged source occurrence.
         assign(&byLocal)

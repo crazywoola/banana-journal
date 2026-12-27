@@ -113,6 +113,7 @@ struct SettingsPanel: View {
     @AppStorage("appearance") private var appearance = JournalAppearance.system
     @State private var showKey = false
     @State private var hasKey = false
+    @State private var providerStatus = ""
     @State private var disconnecting = false
     @State private var confirmation = ""
     @State private var removeKey = false
@@ -149,7 +150,7 @@ struct SettingsPanel: View {
                         page = .home
                     }.disabled(busy)
                 }
-                Text(report != nil ? "确认导入" : page.rawValue).font(.system(size: 22, weight: .bold))
+                Text(report != nil ? "确认导入" : page.rawValue).font(JournalStyle.TypeStyle.sheetTitle)
                 Spacer()
 
                 ToolButton(icon: JournalIcon.close, label: "关闭") { dismiss() }.disabled(busy)
@@ -178,7 +179,7 @@ struct SettingsPanel: View {
                                     page = .backup
                                 }
                                 Divider()
-                                action("关联洞察", JournalIcon.insights, detail: hasKey ? "已配置" : "OpenAI") { showKey = true }
+                                action("关联洞察", JournalIcon.insights, detail: providerStatus) { showKey = true }
                             }
                             section {
                                 action("导入 Logseq 日记", JournalIcon.importFile) { pick(.logseq) }
@@ -188,15 +189,22 @@ struct SettingsPanel: View {
                                 Divider()
                                 action("数据库与搜索", JournalIcon.database) { page = .database }
                             }
-                            HStack {
-                                Label("外观", systemImage: JournalIcon.appearance)
-                                Spacer()
+                            Menu {
                                 Picker("外观", selection: $appearance) {
                                     ForEach(JournalAppearance.allCases, id: \.self) { option in
                                         Text(option.title).tag(option)
                                     }
-                                }.labelsHidden().pickerStyle(.menu).fixedSize()
-                            }.padding(.horizontal, 13).padding(.vertical, 3)
+                                }.pickerStyle(.inline)
+                            } label: {
+                                HStack {
+                                    Label("外观", systemImage: JournalIcon.appearance)
+                                    Spacer()
+                                    JournalMenuLabel(title: appearance.title)
+                                }
+                                .padding(.horizontal, 13).padding(.vertical, 3)
+                                .contentShape(Rectangle())
+                            }
+                            .quietMenu().accessibilityLabel("外观").accessibilityValue(appearance.title)
                             #if os(macOS)
                             Toggle(isOn: $showMenuExtra) {
                                 Label("菜单栏快速记录", systemImage: JournalIcon.compose)
@@ -261,7 +269,7 @@ struct SettingsPanel: View {
                     }
                 }
                 .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet).lineSpacing(4)
-                .padding(.horizontal, 22).padding(.bottom, 25).disabled(busy)
+                .padding(.horizontal, 22).padding(.bottom, 25).disabled(busy).journalScrollContent()
             }
         }.sheetSize(465, 560).foregroundStyle(Color.ink).background(Color.canvas)
         .interactiveDismissDisabled(busy)
@@ -325,7 +333,7 @@ struct SettingsPanel: View {
             Image(systemName: JournalIcon.cloud).foregroundStyle(Color.leaf)
         }
         if hasKey {
-            Toggle("同时移除本机保存的 OpenAI 密钥", isOn: $removeKey)
+            Toggle("同时移除本机所有 AI 密钥", isOn: $removeKey)
                 .toggleStyle(.switch).controlSize(.small)
         }
         VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
@@ -369,8 +377,8 @@ struct SettingsPanel: View {
                 return
             }
             if removeKey {
-                do { try InsightKey.remove() }
-                catch { book.problem = "工作区已重置，密钥未能移除。请在「设置 → 关联洞察」重试。" }
+                do { try InsightKey.removeAll() }
+                catch { book.problem = "工作区已重置，仍有密钥未能移除。请在「设置 → 关联洞察」重试。" }
             }
         }
     }
@@ -408,7 +416,11 @@ struct SettingsPanel: View {
     }
 
     private func checkKey() {
-        hasKey = (try? InsightKey.isConfigured()) == true
+        let provider = InsightPreferences.load(in: book.insightDefaults).provider
+        let active = try? InsightKey.isConfigured(provider)
+        providerStatus = provider.rawValue + (active == true ? " · 已配置" : active == false ? "" : " · 需解锁")
+        // Keep removal available even if the keychain is temporarily locked.
+        hasKey = InsightProvider.allCases.contains { (try? InsightKey.isConfigured($0)) != false }
     }
 
     @ViewBuilder private var syncOptions: some View {

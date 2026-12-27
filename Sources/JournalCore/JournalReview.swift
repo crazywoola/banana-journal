@@ -2,11 +2,7 @@ import Foundation
 
 public extension JournalEntry {
     var hasOpenTasks: Bool {
-        guard text.contains("[ ]") else { return false }
-        return MarkdownPreview.blocks(text).contains { block in
-            if case .task(false) = block.kind { return true }
-            return false
-        }
+        MarkdownPreview.hasOpenTask(in: text)
     }
 
     /// A portable copy without internal IDs, sync history, drafts or deleted text.

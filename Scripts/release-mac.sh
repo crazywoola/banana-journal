@@ -48,12 +48,26 @@ verify_app() {
     archs=$(lipo -archs "$app/Contents/MacOS/BananaJournal")
     [[ "$archs" = "arm64 x86_64" || "$archs" = "x86_64 arm64" ]]
     codesign -d --entitlements - --xml "$app" > "$work/entitlements.plist" 2>/dev/null
-    /usr/bin/python3 - "$work/entitlements.plist" <<'PY'
+    local framework="$app/Contents/Frameworks/Sparkle.framework/Versions/B"
+    test -x "$framework/XPCServices/Installer.xpc/Contents/MacOS/Installer"
+    test -x "$framework/Autoupdate"
+    test -s "$app/Contents/Resources/Sparkle-LICENSE.txt"
+    local component
+    for component in "$framework"/{Autoupdate,Updater.app,XPCServices/*.xpc}; do
+        codesign -dvv "$component" 2>&1 | grep -Fx "TeamIdentifier=$team" >/dev/null
+    done
+    /usr/bin/python3 - "$work/entitlements.plist" "$app/Contents/Info.plist" "$bundle" <<'PY'
 import plistlib,sys
 from pathlib import Path
-granted, expected = [plistlib.loads(Path(p).read_bytes()) for p in (sys.argv[1], "Config/Mac.entitlements")]
+granted = plistlib.loads(Path(sys.argv[1]).read_bytes())
+expected = plistlib.loads(Path("Config/Mac.entitlements").read_bytes().replace(
+    b"$(PRODUCT_BUNDLE_IDENTIFIER)", sys.argv[3].encode()))
 if granted != expected:
     raise SystemExit("Review unexpected app entitlements before release")
+info = plistlib.loads(Path(sys.argv[2]).read_bytes())
+updates = plistlib.loads(Path("Config/Mac.plist").read_bytes())
+if any(info.get(k) != v for k, v in updates.items()):
+    raise SystemExit("Review unexpected Sparkle configuration before release")
 PY
 }
 
@@ -86,7 +100,16 @@ case "${1:-}" in
                 -archivePath "$work/BananaJournal.xcarchive" CODE_SIGN_STYLE=Manual \
                 CODE_SIGN_IDENTITY="$identity" DEVELOPMENT_TEAM="$team" ONLY_ACTIVE_ARCH=NO \
                 ARCHS="arm64 x86_64" OTHER_CODE_SIGN_FLAGS="--options runtime --timestamp" archive
-            app="$work/BananaJournal.xcarchive/Products/Applications/BananaJournal.app"
+            # Export through Xcode to re-sign Sparkle's embedded helpers and XPC services.
+            /usr/bin/python3 - "$work/options.plist" "$identity" "$team" <<'PY'
+import plistlib, sys
+with open(sys.argv[1], "wb") as output:
+    plistlib.dump(dict(method="developer-id", destination="export", signingStyle="manual",
+                       signingCertificate=sys.argv[2], teamID=sys.argv[3], uploadSymbols=False), output)
+PY
+            xcodebuild -quiet -exportArchive -archivePath "$work/BananaJournal.xcarchive" \
+                -exportOptionsPlist "$work/options.plist" -exportPath "$work/signed"
+            app="$work/signed/BananaJournal.app"
         fi
         verify_app "$app"
         mkdir -m 755 "$work/image"
@@ -98,7 +121,7 @@ case "${1:-}" in
         inspect_image signed
         echo "Signed, pending DMG notarization: $dmg"
         ;;
-    notarize|verify)
+    notarize|verify|appcast)
         verify_signature "$dmg" "$bundle.dmg"
         if [[ "$1" = notarize ]]; then
             xcrun notarytool submit "$dmg" -p "${NOTARY_PROFILE:?Set NOTARY_PROFILE to the Keychain profile name}" --wait
@@ -109,9 +132,14 @@ case "${1:-}" in
         inspect_image notarized
         (cd dist && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
         echo "Verified for release: $dmg"
+        if [[ "$1" = appcast ]]; then
+            bin="${SPARKLE_BIN:-$PWD/.local/release/derived/SourcePackages/artifacts/sparkle/Sparkle/bin}"
+            /usr/bin/python3 Scripts/appcast.py "$dmg" "$(setting CURRENT_PROJECT_VERSION)" \
+                "$(setting MACOSX_DEPLOYMENT_TARGET)" "$bin" "$bundle" "${2:-}"
+        fi
         ;;
     *)
-        echo "Usage: $0 package [path-to-signed-app] | notarize | verify" >&2
+        echo "Usage: $0 package [path-to-signed-app] | notarize | verify | appcast [notes.txt]" >&2
         exit 2
         ;;
 esac

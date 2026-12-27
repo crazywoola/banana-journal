@@ -83,7 +83,7 @@ public enum FolderSync {
             files += try contents(legacy).map { (file: $0, legacy: true) }
         }
 
-        let target = directory.appendingPathComponent("journal-\(replica.uuidString).sqlite")
+        var target = directory.appendingPathComponent("journal-\(replica.uuidString).sqlite")
         var remote = [JournalEntry]()
         var previous: Data?
         var ownEntries: [JournalEntry]?
@@ -116,7 +116,11 @@ public enum FolderSync {
             catch let error as JournalError { throw error }
             catch { throw FolderSyncError.invalidSnapshot }
             remote += decoded
-            if !isLegacy && name == target.lastPathComponent {
+            if !isLegacy && id == replica && file.pathExtension == "sqlite" {
+                // File providers can normalize the case of UUIDs. Use the exact
+                // path we read and never pick arbitrarily between duplicates.
+                guard previous == nil else { throw FolderSyncError.changed }
+                target = file
                 previous = bytes
                 ownEntries = decoded
             } else if id == replica { hasOwnLegacySnapshot = true }

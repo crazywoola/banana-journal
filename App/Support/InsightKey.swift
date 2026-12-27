@@ -2,24 +2,24 @@ import Foundation
 import Security
 import JournalCore
 
-/// No key value is exposed to the views after saving. Authentication and the
-/// journal payload follow separate paths and only meet at the HTTP request.
+/// Credentials stay in the provider-specific keychain entry. The destination
+/// shown before sending is also the only source for the key lookup and URL.
 enum InsightKey {
     enum Problem: LocalizedError {
         case empty, invalid, locked
         var errorDescription: String? {
             switch self {
-            case .empty: "请先在本机设置 OpenAI API Key。"
-            case .invalid: "请填写完整的 OpenAI API Key，检查是否包含空格。"
+            case .empty: "请先设置这家供应商的 API 密钥。"
+            case .invalid: "密钥格式不正确，请核对供应商、密钥和空格。"
             case .locked: "无法访问系统钥匙串，请解锁设备后重试。"
             }
         }
     }
 
-    private static var query: [String: Any] {
+    private static func query(_ provider: InsightProvider) -> [String: Any] {
         var item: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "BananaJournal") + ".OpenAI",
+            kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "BananaJournal") + "." + provider.rawValue,
             kSecAttrAccount as String: "insights-v1"
         ]
         #if os(iOS)
@@ -37,39 +37,55 @@ enum InsightKey {
         return item
     }
 
-    static func isConfigured() throws -> Bool {
+    static func isConfigured(_ provider: InsightProvider) throws -> Bool {
         // Only check for existence. Do not fetch or display the secret.
-        switch SecItemCopyMatching(query as CFDictionary, nil) {
+        switch SecItemCopyMatching(query(provider) as CFDictionary, nil) {
         case errSecSuccess: return true
         case errSecItemNotFound: return false
         default: throw Problem.locked
         }
     }
 
-    static func save(_ raw: String) throws {
+    private static func validate(_ raw: String, for provider: InsightProvider) throws -> String {
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard key.hasPrefix("sk-"), (20...512).contains(key.utf8.count),
-              key.utf8.allSatisfy({ (33...126).contains($0) }) else { throw Problem.invalid }
+              key.utf8.allSatisfy({ (33...126).contains($0) }),
+              provider != .deepSeek || !["sk-proj-", "sk-svcacct-", "sk-admin-"].contains(where: key.hasPrefix)
+        else { throw Problem.invalid }
+        return key
+    }
+
+    static func save(_ raw: String, for provider: InsightProvider) throws {
+        let key = try validate(raw, for: provider)
+        let itemQuery = query(provider)
         var value: [String: Any] = [kSecValueData as String: Data(key.utf8)]
         #if os(iOS)
         value[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         #endif
-        var status = SecItemUpdate(query as CFDictionary, value as CFDictionary)
+        var status = SecItemUpdate(itemQuery as CFDictionary, value as CFDictionary)
         if status == errSecItemNotFound {
-            var item = query.merging(value) { _, new in new }
-            item[kSecAttrLabel as String] = "蕉记 · OpenAI"
+            var item = itemQuery.merging(value) { _, new in new }
+            item[kSecAttrLabel as String] = "蕉记 · " + provider.rawValue
             status = SecItemAdd(item as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw Problem.locked }
     }
 
-    static func remove() throws {
-        let status = SecItemDelete(query as CFDictionary)
+    static func remove(_ provider: InsightProvider) throws {
+        let status = SecItemDelete(query(provider) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Problem.locked }
     }
 
-    static func generate(_ entries: [JournalEntry], prompt: InsightPrompt) async throws -> String {
-        var item = query
+    static func removeAll() throws {
+        var failed = false
+        for provider in InsightProvider.allCases {
+            do { try remove(provider) } catch { failed = true }
+        }
+        if failed { throw Problem.locked }
+    }
+
+    private static func read(_ provider: InsightProvider) throws -> String {
+        var item = query(provider)
         item[kSecReturnData as String] = true
         item[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -77,7 +93,21 @@ enum InsightKey {
         if status == errSecItemNotFound { throw Problem.empty }
         guard status == errSecSuccess, let data = result as? Data, let key = String(data: data, encoding: .utf8)
         else { throw Problem.locked }
+        return try validate(key, for: provider)
+    }
+
+    static func models(for provider: InsightProvider, using entered: String) async throws -> [String] {
         try Task.checkCancellation()
-        return try await JournalInsights.generate(entries, prompt: prompt, apiKey: key)
+        let key = try entered.isEmpty ? read(provider) : validate(entered, for: provider)
+        try Task.checkCancellation()
+        return try await JournalInsights.models(for: provider, apiKey: key)
+    }
+
+    static func generate(_ entries: [JournalEntry], prompt: InsightPrompt,
+                         destination: InsightPreferences) async throws -> String {
+        try Task.checkCancellation()
+        let key = try read(destination.provider)
+        try Task.checkCancellation()
+        return try await JournalInsights.generate(entries, prompt: prompt, apiKey: key, destination: destination)
     }
 }

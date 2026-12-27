@@ -10,6 +10,7 @@ struct QuickCapturePanel: View {
     @State private var focused = true
     @State private var composing = false
     @State private var insertion: String?
+    @State private var choosingMood = false
     @State private var posted: Bool?
     @State private var storageError: String?
 
@@ -18,6 +19,7 @@ struct QuickCapturePanel: View {
         if book.readOnly { return "日记当前只读" }
         if book.editing != nil { return "请先完成主窗口的编辑" }
         if book.importing { return "正在导入日记" }
+        if book.savingBatch { return "正在保存，请稍候" }
         return nil
     }
 
@@ -47,20 +49,19 @@ struct QuickCapturePanel: View {
                     .accessibilityLabel("快速记录")
             }.frame(height: 100)
             HStack(spacing: JournalStyle.Space.tight) {
-                Menu {
-                    ForEach(JournalMood.all, id: \.emoji) { mood in
-                        Button(mood.emoji + " " + mood.name) { draft.mood = mood.emoji; focused = true }
+                Button { choosingMood.toggle() } label: {
+                    if let mood = draft.mood {
+                        Text(mood).font(.system(size: 20)).frame(width: JournalStyle.tool, height: JournalStyle.tool)
+                    } else {
+                        JournalMenuIcon(icon: JournalIcon.mood, size: 18, active: choosingMood)
                     }
-                    if draft.mood != nil {
-                        Divider()
-                        Button("清除心情") { draft.mood = nil; focused = true }
-                    }
-                } label: {
-                    Group {
-                        if let mood = draft.mood { Text(mood) }
-                        else { Image(systemName: JournalIcon.mood).foregroundStyle(Color.quiet) }
-                    }.font(.system(size: 18)).frame(width: 32, height: 32)
-                }.quietMenu().help("选择心情").accessibilityLabel("选择心情")
+                }
+                .buttonStyle(.plain).journalHover().help("选择心情").accessibilityLabel("选择心情")
+                .accessibilityValue(draft.mood.map(JournalMood.label) ?? "未选择")
+                .disabled(composing)
+                .popover(isPresented: $choosingMood, arrowEdge: .bottom) {
+                    JournalMoodPicker(mood: $draft.mood) { choosingMood = false; focused = true }
+                }
                 ToolButton(icon: JournalIcon.tag, label: "添加标签") { insertion = "#" }.disabled(composing)
                 Spacer(minLength: 0)
                 if let message = storageError ?? blocked {

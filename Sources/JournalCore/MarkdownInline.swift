@@ -30,9 +30,11 @@ public enum MarkdownInline {
                interpretedSyntax: .inlineOnlyPreservingWhitespace
            )), !parsed.characters.isEmpty, !parsed.runs.contains(where: { $0.imageURL != nil }) {
             text = parsed
-            // A note cannot inject an internal action, file URL or arbitrary app scheme.
+            // Only exact, app-local journal references and web links are interactive.
             for run in parsed.runs {
-                if let link = run.link, !isWebLink(link) { text[run.range].link = nil }
+                if let link = run.link, !isWebLink(link), JournalReference.target(for: link) == nil {
+                    text[run.range].link = nil
+                }
             }
         }
         guard let topics, source.contains("[[") || source.contains("#") || source.contains("＃") else {

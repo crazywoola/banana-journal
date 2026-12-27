@@ -24,6 +24,9 @@ struct Composer: View {
     @State private var composing = false
     @State private var insertion: String?
     @State private var preview = false
+    @State private var pickingReference = false
+    @State private var reference: JournalReference?
+    @State private var pendingReference: UUID?
     @Environment(\.writingHeight) private var viewport
     @AppStorage("writingSize") private var writingSize = JournalStyle.defaultWritingSize
     @AppStorage("writingSerif") private var serif = true
@@ -57,12 +60,12 @@ struct Composer: View {
                 NativeJournalEditor(text: $text, focused: $focused, isComposing: $composing,
                                     insertion: $insertion, fontSize: writing ? CGFloat(writingSize) : nil,
                                     fontDesign: writing && serif ? .serif : .default,
-                                    onOpenTopic: openTopic) { if enabled { submit() } }
+                                    onOpenTopic: openTopic, onOpenReference: openReference) { if enabled { submit() } }
                     .accessibilityLabel(editing ? "编辑记录" : "写下想法")
                     .opacity(preview ? 0 : 1).allowsHitTesting(!preview).accessibilityHidden(preview)
                 if preview {
                     ScrollView {
-                        MarkdownBody(text: text, onTopic: openTopic, onToggleTask: { line in
+                        MarkdownBody(text: text, onTopic: openTopic, onReference: openReference, onToggleTask: { line in
                             text = MarkdownPreview.togglingTask(in: text, line: line)
                         }).frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -86,29 +89,18 @@ struct Composer: View {
                         else { Image(systemName: JournalIcon.mood).font(.system(size: 18)).foregroundStyle(Color.quiet) }
                     }.frame(width: JournalStyle.tool, height: JournalStyle.tool).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("选择心情").accessibilityLabel("选择心情")
-                .popover(isPresented: $showingMoods, arrowEdge: .bottom) { moodPicker }
-                if !preview {
-                    ToolButton(icon: JournalIcon.tag, label: "添加标签") { insertion = "#" }.disabled(composing)
-                    ToolButton(icon: JournalIcon.link, label: "插入双链 [[主题]]") { insertion = "[[" }.disabled(composing)
-                    ToolButton(icon: JournalIcon.format, label: "Markdown 样式", active: formatting) {
-                        formatting.toggle()
-                    }
+                .buttonStyle(.plain).journalHover().help("选择心情").accessibilityLabel("选择心情")
+                .popover(isPresented: $showingMoods, arrowEdge: .bottom) {
+                    JournalMoodPicker(mood: $mood) { showingMoods = false }
                 }
-                ToolButton(icon: preview ? JournalIcon.edit : JournalIcon.preview, label: preview ? "继续编辑" : "预览 Markdown",
-                           active: preview) {
-                    preview.toggle()
-                    focused = !preview
-                }.disabled(composing || (empty && !preview))
-                #if os(iOS)
-                if focused && !editing && !writing {
-                    ToolButton(icon: JournalIcon.keyboard, label: "收起键盘") { focused = false }
+                ViewThatFits(in: .horizontal) {
+                    editingTools(compact: false)
+                    editingTools(compact: true)
                 }
-                #endif
                 Spacer(minLength: 1)
                 if let cancel, !writing {
                     Button("取消", action: cancel).buttonStyle(.plain).foregroundStyle(Color.quiet)
-                        .font(JournalStyle.TypeStyle.body).padding(.trailing, 6)
+                        .font(JournalStyle.TypeStyle.body).fixedSize().padding(.trailing, 6)
                 }
                 Button {
                     preview = false
@@ -119,7 +111,7 @@ struct Composer: View {
                         if !editing { Image(systemName: JournalIcon.up).font(.system(size: 13, weight: .bold)) }
                     }.fixedSize()
                 }
-                .buttonStyle(CaptureButtonStyle(enabled: enabled))
+                .buttonStyle(CaptureButtonStyle(enabled: enabled)).fixedSize()
                 .disabled(!enabled)
                 .accessibilityIdentifier(editing ? "save-edit" : "save-entry")
                 .help("⌘ ↩ 保存，回车换行")
@@ -136,12 +128,67 @@ struct Composer: View {
         .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.editor)
             .stroke(writing ? Color.clear : (focused ? Color.leaf.opacity(0.43) : Color.hairline), lineWidth: 1))
         .shadow(color: writing ? .clear : Color.softShadow, radius: 11, y: 4)
+        .sheet(item: $reference) { EntryReferenceReader(reference: $0) }
+        .sheet(isPresented: $pickingReference, onDismiss: insertReference) {
+            EntryReferencePicker { pendingReference = $0.id }
+        }
         .onChange(of: focused) { if focused { preview = false } }
         .onChange(of: composing) { book.composingText = composing }
         .onChange(of: writing) {
             if writing { preview = false; focused = true }
         }
         .onDisappear { if composing { book.composingText = false } }
+    }
+
+    private func openReference(_ id: UUID) { reference = JournalReference(id) }
+
+    private func insertReference() {
+        guard let id = pendingReference else { return }
+        pendingReference = nil
+        guard let entry = book.referenceTarget(id) else { book.message = "原记录不可用"; return }
+        // Return focus to the same native editor only after the picker closes.
+        insertion = JournalReference.markdown(for: entry)
+    }
+
+    private func editingTools(compact: Bool) -> some View {
+        HStack(spacing: 2) {
+            if !preview {
+                if !compact {
+                    ToolButton(icon: JournalIcon.tag, label: "添加标签") { insertion = "#" }.disabled(composing)
+                    ToolButton(icon: JournalIcon.link, label: "插入双链 [[主题]]") { insertion = "[[" }.disabled(composing)
+                }
+                ToolButton(icon: JournalIcon.reference, label: "引用日记") {
+                    pickingReference = true
+                }.disabled(composing)
+                if compact {
+                    Menu {
+                        Button("添加标签", systemImage: JournalIcon.tag) { insertion = "#" }
+                        Button("插入双链 [[主题]]", systemImage: JournalIcon.link) { insertion = "[[" }
+                        Button("Markdown 样式", systemImage: JournalIcon.format) { formatting.toggle() }
+                        #if os(iOS)
+                        if focused && !editing && !writing {
+                            Button("收起键盘", systemImage: JournalIcon.keyboard) { focused = false }
+                        }
+                        #endif
+                    } label: { JournalMenuIcon(icon: JournalIcon.more, active: formatting) }
+                    .quietMenu().accessibilityLabel("更多编辑工具").disabled(composing)
+                } else {
+                    ToolButton(icon: JournalIcon.format, label: "Markdown 样式", active: formatting) {
+                        formatting.toggle()
+                    }
+                }
+            }
+            ToolButton(icon: preview ? JournalIcon.edit : JournalIcon.preview, label: preview ? "继续编辑" : "预览 Markdown",
+                       active: preview) {
+                preview.toggle()
+                focused = !preview
+            }.disabled(composing || (empty && !preview))
+            #if os(iOS)
+            if !compact && focused && !editing && !writing {
+                ToolButton(icon: JournalIcon.keyboard, label: "收起键盘") { focused = false }
+            }
+            #endif
+        }.fixedSize()
     }
 
     private func openTopic(_ name: String) {
@@ -175,8 +222,7 @@ struct Composer: View {
                 Button("衬线字体") { serif = true }
                 Button("恢复默认字号") { writingSize = JournalStyle.defaultWritingSize }
             } label: {
-                Text("字体").font(.system(size: 14, weight: .medium, design: serif ? .serif : .default))
-                    .frame(width: JournalStyle.tool, height: JournalStyle.tool)
+                JournalMenuLabel(title: "字体")
             }.quietMenu().accessibilityLabel("写作字体").help("写作字体").disabled(composing)
             #if os(iOS)
             if focused {
@@ -205,26 +251,6 @@ struct Composer: View {
 
     private func format(_ icon: String, _ label: String, _ value: String) -> some View {
         ToolButton(icon: icon, label: label, size: 14) { insertion = value }
-    }
-
-    private var moodPicker: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: JournalStyle.Space.tight) {
-                ForEach(JournalMood.all, id: \.emoji) { item in
-                    Button { mood = item.emoji; showingMoods = false } label: {
-                        VStack(spacing: 6) {
-                            Text(item.emoji).font(.system(size: 24))
-                            Text(item.name).font(.system(size: 11)).foregroundStyle(Color.quiet)
-                        }.frame(width: 40, height: 58).background(mood == item.emoji ? Color.selection : .clear,
-                                               in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
-                    }.buttonStyle(.plain).accessibilityLabel(item.name)
-                        .accessibilityAddTraits(mood == item.emoji ? .isSelected : [])
-                }
-            }
-            if mood != nil {
-                Button("清除心情") { mood = nil; showingMoods = false }.buttonStyle(.plain)
-            }
-        }.padding(14).presentationCompactAdaptation(.popover)
     }
 }
 

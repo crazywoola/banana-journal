@@ -19,9 +19,7 @@ struct JournalHome: View {
             } else {
                 HStack(spacing: 0) {
                     #if os(macOS)
-                    if !book.writing && !book.sidebarHidden {
-                        Sidebar().frame(width: JournalStyle.sidebar)
-                    }
+                    if !book.writing { Sidebar() }
                     #endif
                     if book.activePage == .journal {
                         VStack(spacing: 0) {
@@ -45,7 +43,7 @@ struct JournalHome: View {
         .ignoresSafeArea(.container, edges: .top)
         #else
         .sheet(isPresented: $book.showSidebar) {
-            Sidebar().background(Color.panel)
+            Sidebar().presentationBackground(Color.panel).presentationDragIndicator(.visible)
                 .sheet(isPresented: $book.showSettings) { SettingsPanel(importNow: false) }
                 .sheet(isPresented: $book.showWeek) { ReviewPanel() }
         }
@@ -79,22 +77,10 @@ struct JournalHome: View {
     private func workspace(width: CGFloat) -> some View {
         let detail = book.activePage == .topics && selectedTopic != nil && width < JournalStyle.topicSplit
         return VStack(spacing: JournalStyle.Space.regular) {
-            HStack(spacing: JournalStyle.Space.medium) {
-                #if os(macOS)
-                if book.sidebarHidden {
-                    ToolButton(icon: JournalIcon.sidebar, label: "显示侧边栏") { book.sidebarHidden = false }
-                }
-                #endif
-                Button {
+            HStack(spacing: JournalStyle.Space.small) {
+                ToolButton(icon: JournalIcon.back, label: detail ? "返回标签列表" : "返回日记", size: 17) {
                     if detail { selectedTopic = nil } else { book.openPage(.journal) }
-                } label: {
-                    Label("返回", systemImage: JournalIcon.back)
-                        .font(JournalStyle.TypeStyle.body)
-                        .foregroundStyle(Color.leaf).frame(minHeight: JournalStyle.actionHeight)
-                        .contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel(detail ? "返回标签列表" : "返回日记")
-                    .help(detail ? "返回标签列表" : "返回日记")
-                Rectangle().fill(Color.hairline).frame(width: 1, height: 20)
+                }
                 Text(detail ? "标签详情" : book.activePage.rawValue).font(JournalStyle.TypeStyle.heading)
                     .lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -131,18 +117,15 @@ struct JournalHome: View {
         @Bindable var book = book
         return HStack(spacing: JournalStyle.Space.small) {
             if book.showSearch {
-                HStack {
-                    Image(systemName: JournalIcon.search)
-                    TextField("搜索记录", text: $book.query).focused($searching)
-                        .onAppear { searching = true }
-                        .submitLabel(.search)
-                }.padding(9).background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
-                Button("取消") { book.query = ""; book.showSearch = false }
+                JournalSearchField(title: "搜索记录", text: $book.query, focused: $searching)
+                    .onAppear { searching = true }
+                Button("取消") { searching = false; book.query = ""; book.showSearch = false }
+                    .fixedSize()
             } else {
                 Button { book.showSidebar = true } label: {
                     HStack(spacing: 6) {
                         Image("BananaMark").resizable().frame(width: 33, height: 33)
-                        Text("蕉记").font(.system(size: 19, weight: .bold))
+                        Text("蕉记").font(.system(size: 19, weight: .bold)).lineLimit(1)
                         Image(systemName: JournalIcon.expand).font(JournalStyle.TypeStyle.caption)
                     }
                 }.buttonStyle(.plain).accessibilityLabel("打开侧边栏")
@@ -152,7 +135,7 @@ struct JournalHome: View {
                 ToolButton(icon: JournalIcon.graph, label: "知识图谱", size: 18) { book.openPage(.graph) }
                 ToolButton(icon: JournalIcon.settings, label: "设置与导入", size: 18) { book.showSettings = true }
             }
-        }.frame(height: 50).padding(.horizontal, 18)
+        }.frame(height: 52).padding(.horizontal, JournalStyle.gutter)
     }
     #endif
 
@@ -161,14 +144,14 @@ struct JournalHome: View {
         return ScrollViewReader { scroller in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !book.writing { dateBar.disabled(book.editing != nil) }
+                    if !book.writing { dateBar.disabled(book.editing != nil || book.composingText) }
                     if book.readOnly {
                         Text("日记处于只读状态，已暂停同步。").foregroundStyle(.orange).padding()
                     } else if book.feed != .trash && book.editing == nil {
                         NewRecordComposer()
                     }
-                    if !book.writing && !book.entries.isEmpty {
-                        feedBar(results.count).disabled(book.editing != nil)
+                    if !book.writing && (!book.entries.isEmpty || hasFilters) {
+                        feedBar(results.count).disabled(book.editing != nil || book.composingText)
                     }
                     if results.isEmpty && book.searching && !book.writing {
                         ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(JournalStyle.Space.large)
@@ -212,43 +195,45 @@ struct JournalHome: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: book.jump) { scroller.scrollTo("top", anchor: .top) }
             .onChange(of: book.query) { scroller.scrollTo("top", anchor: .top) }
+            .onChange(of: book.moodFilter) { scroller.scrollTo("top", anchor: .top) }
+            .onChange(of: book.newestFirst) { scroller.scrollTo("top", anchor: .top) }
         }
     }
+
+    private var hasSearch: Bool { !book.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var hasFilters: Bool { hasSearch || book.moodFilter != nil }
 
     private var dateBar: some View {
         let key = book.feed.day ?? book.today
         let date = CalendarDay.date(key) ?? Date()
         return HStack(alignment: .center, spacing: JournalStyle.Space.small) {
-            #if os(macOS)
-            if book.sidebarHidden {
-                ToolButton(icon: JournalIcon.sidebar, label: "显示侧边栏") { book.sidebarHidden = false }
-            }
-            #endif
-            VStack(alignment: .leading, spacing: 7) {
-                Button { calendar = true } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Button { calendar.toggle() } label: {
                     HStack(alignment: .center, spacing: JournalStyle.Space.small) {
                         Text(JournalDate.heading(date, year: key.prefix(4) != book.today.prefix(4)))
                             .font(JournalStyle.TypeStyle.date)
-                            .lineLimit(1).minimumScaleFactor(0.68)
-                        Image(systemName: JournalIcon.expand).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.hint)
-                    }
+                            .lineLimit(1).minimumScaleFactor(0.68).foregroundStyle(calendar ? Color.leaf : .ink)
+                        Image(systemName: JournalIcon.expand).font(JournalStyle.menuChevron)
+                            .foregroundStyle(Color.hint).rotationEffect(.degrees(calendar ? 180 : 0))
+                    }.contentShape(Rectangle())
                 }.buttonStyle(.plain).help("选择日期").layoutPriority(1)
+                    .accessibilityHint("选择日期").accessibilityAddTraits(.isHeader)
                     .popover(isPresented: $calendar, arrowEdge: .bottom) {
-                        CalendarPanel { book.select(.day($0)); calendar = false }
-                            .frame(width: 265).padding(18).presentationCompactAdaptation(.popover)
+                        CalendarPanel(popover: true) { book.select(.day($0)); calendar = false }
+                            .frame(width: 266).journalPopover()
                     }
-                HStack(spacing: 10) {
+                HStack(spacing: JournalStyle.Space.small) {
                     Text(JournalDate.weekday(date))
-                    Circle().fill(Color.hint).frame(width: 3, height: 3)
                     if let origin = book.topicOrigin {
-                        Button("返回\(origin.rawValue)") { book.openPage(origin) }
-                            .buttonStyle(.plain).foregroundStyle(Color.leaf)
-                    } else if book.feed != .all || !book.query.isEmpty || book.moodFilter != nil {
-                        Button("返回全部") { book.select(.all) }.buttonStyle(.plain).foregroundStyle(Color.leaf)
-                    } else {
+                        returnLink(origin.rawValue) { book.openPage(origin) }
+                    } else if book.feed != .all || hasFilters {
+                        returnLink("全部") { book.select(.all) }
+                    } else if !book.readOnly {
                         templates
                     }
-                }.font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
+                }
+                .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
+                .frame(minHeight: JournalStyle.tool)
             }.layoutPriority(1)
             Spacer(minLength: 0)
             Image("Landscape").resizable().scaledToFit()
@@ -261,6 +246,16 @@ struct JournalHome: View {
         #endif
     }
 
+    private func returnLink(_ target: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: JournalStyle.Space.tight) {
+                Image(systemName: JournalIcon.back).font(JournalStyle.menuChevron)
+                Text("返回\(target)").lineLimit(1)
+            }.padding(.horizontal, JournalStyle.Space.small)
+                .frame(minHeight: JournalStyle.tool).contentShape(Rectangle())
+        }.buttonStyle(.plain).foregroundStyle(Color.leaf).journalHover().accessibilityLabel("返回\(target)")
+    }
+
     private var templates: some View {
         Menu {
             Button("今天的小事", systemImage: JournalIcon.sun) { appendPrompt("今天最想留住的一刻是") }
@@ -269,10 +264,7 @@ struct JournalHome: View {
             Divider()
             Button("一周回顾", systemImage: JournalIcon.review) { book.showWeek = true }
         } label: {
-            HStack(spacing: JournalStyle.Space.tight) {
-                Image(systemName: JournalIcon.idea).foregroundStyle(Color.sunshine)
-                Text("写作灵感")
-            }
+            JournalMenuLabel(title: "写作灵感", icon: JournalIcon.idea, iconColor: .sunshine)
         }.quietMenu().help("写作灵感与模板").accessibilityLabel("写作灵感与模板")
     }
 
@@ -286,34 +278,71 @@ struct JournalHome: View {
     }
 
     private func feedBar(_ count: Int) -> some View {
-        HStack(spacing: JournalStyle.Space.small) {
-            Text(book.query.isEmpty ? book.feed.title : "搜索结果")
-                .font(JournalStyle.TypeStyle.section).foregroundStyle(Color.ink).lineLimit(1)
-            Text(String(count)).font(JournalStyle.TypeStyle.count)
-                .padding(.vertical, 3).padding(.horizontal, JournalStyle.Space.small)
-                .foregroundStyle(Color.quiet).background(Color.panel, in: Capsule())
-            Spacer(minLength: 1)
-            Menu {
-                Button("全部心情") { book.moodFilter = nil }
-                ForEach(JournalMood.all, id: \.emoji) { item in
-                    Button(item.emoji + " " + item.name) { book.moodFilter = item.emoji }
+        @Bindable var book = book
+        return VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+            HStack(spacing: JournalStyle.Space.small) {
+                Text(book.feed.title)
+                    .font(JournalStyle.TypeStyle.section).foregroundStyle(Color.ink)
+                    .lineLimit(1).truncationMode(.middle).help(book.feed.title)
+                    .accessibilityAddTraits(.isHeader)
+                if book.searching && count > 0 {
+                    ProgressView().controlSize(.small)
+                } else {
+                    JournalCount(value: count).fixedSize()
                 }
-            } label: {
-                if let mood = book.moodFilter { Text(mood).accessibilityLabel(JournalMood.label(mood)) }
-                else { Image(systemName: JournalIcon.filter).frame(width: 26, height: 30) }
-            }.quietMenu().help("按心情筛选").accessibilityLabel("按心情筛选")
-            Menu {
-                Button("最新在前") { book.newestFirst = true }
-                Button("最早在前") { book.newestFirst = false }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: book.newestFirst ? JournalIcon.down : JournalIcon.up)
-                    Text(book.newestFirst ? "最新在前" : "最早在前").fixedSize()
-                }.frame(minHeight: 30)
-            }.quietMenu()
+                Spacer(minLength: 1)
+                Menu {
+                    Picker("按心情筛选", selection: $book.moodFilter) {
+                        Text("全部心情").tag(nil as String?)
+                        ForEach(JournalMood.all, id: \.emoji) { item in
+                            Text(item.emoji + " " + item.name).tag(Optional(item.emoji))
+                        }
+                    }.pickerStyle(.inline)
+                } label: {
+                    JournalMenuIcon(icon: JournalIcon.filter, active: book.moodFilter != nil)
+                }
+                .quietMenu().help("按心情筛选").accessibilityLabel("按心情筛选")
+                .accessibilityValue(book.moodFilter.map(JournalMood.label) ?? "全部心情")
+                Menu {
+                    Picker("排列方式", selection: $book.newestFirst) {
+                        Text("最新在前").tag(true)
+                        Text("最早在前").tag(false)
+                    }.pickerStyle(.inline)
+                } label: {
+                    JournalMenuLabel(title: book.newestFirst ? "最新在前" : "最早在前",
+                                     icon: book.newestFirst ? JournalIcon.down : JournalIcon.up)
+                }
+                .quietMenu().fixedSize().help("排列方式")
+            }
+            if hasFilters {
+                HStack(spacing: JournalStyle.Space.small) {
+                    if hasSearch {
+                        filterChip(book.query, icon: JournalIcon.search, label: "清除搜索条件") { book.query = "" }
+                    }
+                    if let mood = book.moodFilter {
+                        filterChip(mood + " " + JournalMood.label(mood), label: "清除心情筛选") { book.moodFilter = nil }
+                            .fixedSize()
+                    }
+                }
+            }
         }
-        .font(.system(size: 13)).foregroundStyle(Color.quiet)
-        .padding(.top, book.editing == nil ? 26 : 6).padding(.bottom, 13)
+        .padding(.top, book.editing == nil ? JournalStyle.Space.large : 6)
+        .padding(.bottom, JournalStyle.Space.medium)
+    }
+
+    private func filterChip(_ value: String, icon: String? = nil, label: String,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon) }
+                Text(verbatim: value).lineLimit(1).truncationMode(.middle)
+                Image(systemName: JournalIcon.close).font(JournalStyle.menuChevron)
+            }
+            .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+            .padding(.horizontal, 10).frame(minHeight: JournalStyle.tool)
+            .background(Color.selection, in: Capsule()).contentShape(Capsule())
+        }
+        .buttonStyle(.plain).accessibilityLabel(label).accessibilityValue(value).help(label)
     }
 
     @ViewBuilder private var starters: some View {
@@ -334,7 +363,7 @@ struct JournalHome: View {
     }
 
     private var emptyView: some View {
-        let first = book.entries.isEmpty && book.feed == .all && book.query.isEmpty && book.moodFilter == nil
+        let first = !book.readOnly && book.entries.isEmpty && book.feed == .all && !hasFilters
         return VStack(spacing: 11) {
             if first {
                 Text("写下第一条记录").font(.system(size: 19, weight: .medium, design: .serif))
@@ -350,10 +379,16 @@ struct JournalHome: View {
                     Label("导入 Logseq 日记", systemImage: JournalIcon.importFile)
                         .font(.system(size: 14, weight: .medium)).foregroundStyle(Color.leaf)
                 }.buttonStyle(.plain).padding(.top, 10)
+            } else if hasFilters {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: JournalStyle.Space.medium) { noMatches }.fixedSize()
+                    VStack(spacing: JournalStyle.Space.small) { noMatches }
+                }
             } else {
-                Image(systemName: JournalIcon.file).font(.system(size: 33)).foregroundStyle(Color.hint)
-                Text(!book.query.isEmpty || book.moodFilter != nil ? "没有匹配的记录" :
-                     book.feed == .trash ? "回收站是空的" :
+                Image(systemName: JournalIcon.file)
+                    .font(.system(size: 24, weight: .medium)).foregroundStyle(Color.leaf)
+                    .frame(width: 56, height: 56).background(Color.selection, in: Circle())
+                Text(book.feed == .trash ? "回收站是空的" :
                      book.feed == .starred ? "还没有星标记录" :
                      book.feed == .unfiled ? "已经全部整理好了" :
                      book.feed == .tasks ? "待办都完成了" :
@@ -361,6 +396,15 @@ struct JournalHome: View {
                     .foregroundStyle(Color.quiet)
             }
         }.font(JournalStyle.TypeStyle.body).frame(maxWidth: .infinity).padding(.top, 26)
+    }
+
+    @ViewBuilder private var noMatches: some View {
+        HStack(spacing: JournalStyle.Space.small) {
+            Image(systemName: JournalIcon.search).foregroundStyle(Color.leaf).accessibilityHidden(true)
+            Text("没有匹配的记录").foregroundStyle(Color.quiet)
+        }
+        Button("清除筛选") { book.query = ""; book.moodFilter = nil }
+            .buttonStyle(JournalButton(primary: false))
     }
 }
 

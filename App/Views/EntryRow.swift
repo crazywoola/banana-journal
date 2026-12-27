@@ -9,6 +9,7 @@ struct EntryRow: View {
     @State private var expanded = false
     @State private var organizing = false
     @State private var insights = false
+    @State private var reference: JournalReference?
 
     var body: some View {
         if book.editing == entry.id {
@@ -37,7 +38,7 @@ struct EntryRow: View {
                 let isLong = entry.text.utf8.count > 3000 || entry.text.prefix(2000).filter(\.isNewline).count > 14
                 let clipped = !expanded && isLong
                 MarkdownBody(text: clipped ? excerpt : entry.text, onTopic: { book.select(.topic($0)) },
-                             onToggleTask: { line in
+                             onReference: openReference, onToggleTask: { line in
                     if entry.deletedAt == nil && book.editing == nil {
                         book.change(entry.id) { $0.text = MarkdownPreview.togglingTask(in: $0.text, line: line) }
                     }
@@ -48,6 +49,7 @@ struct EntryRow: View {
                     Button(expanded ? "收起" : "展开全文") { expanded.toggle() }
                         .buttonStyle(.plain).foregroundStyle(Color.leaf)
                 }
+                if entry.deletedAt == nil { EntryReferenceStrip(id: entry.id, open: openReference) }
             }
             .padding(.horizontal, JournalStyle.Space.medium).padding(.top, 7).padding(.bottom, 18)
             .background(hovering ? Color.paper : Color.clear, in: RoundedRectangle(cornerRadius: 14))
@@ -56,6 +58,7 @@ struct EntryRow: View {
             .contextMenu { actions }
             .sheet(isPresented: $organizing) { OrganizePanel(entry: entry) }
             .sheet(isPresented: $insights) { InsightPanel(entry: entry) }
+            .sheet(item: $reference) { EntryReferenceReader(reference: $0) }
             .disabled(book.editing != nil)
         }
     }
@@ -76,8 +79,7 @@ struct EntryRow: View {
             }.buttonStyle(.plain).font(.system(size: 15))
                 .accessibilityLabel(entry.isStarred ? "取消星标" : "星标")
             Menu { actions } label: {
-                Image(systemName: JournalIcon.more).font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.quiet).frame(width: 27, height: 30).contentShape(Rectangle())
+                JournalMenuIcon(icon: JournalIcon.more)
             }.quietMenu().accessibilityLabel("更多操作")
         } else {
             Button("恢复记录") { book.change(entry.id) { $0.deletedAt = nil } }
@@ -88,6 +90,12 @@ struct EntryRow: View {
     @ViewBuilder private var actions: some View {
         if entry.deletedAt == nil {
             Button("行内编辑", systemImage: JournalIcon.edit, action: edit)
+            Button("引用到草稿", systemImage: JournalIcon.reference) { book.quoteInDraft(entry.id) }
+                .disabled(!book.canNavigate || book.readOnly)
+            Button("复制引用", systemImage: JournalIcon.link) {
+                Clipboard.copy(JournalReference.markdown(for: entry))
+                book.message = "引用链接已复制"
+            }
             Button("关联洞察", systemImage: JournalIcon.insights) { insights = true }
             Button("复制 Markdown", systemImage: JournalIcon.copy) { Clipboard.copy(entry.text) }
             Divider()
@@ -98,6 +106,8 @@ struct EntryRow: View {
             Button("恢复记录") { book.change(entry.id) { $0.deletedAt = nil } }
         }
     }
+
+    private func openReference(_ id: UUID) { reference = JournalReference(id) }
 
     private func edit() {
         guard book.editing == nil, entry.deletedAt == nil else { return }

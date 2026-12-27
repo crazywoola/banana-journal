@@ -11,6 +11,7 @@ DerivedData/
 .build/
 build/
 .swiftpm/
+.wrangler/
 .local/
 dist/
 *.app/
@@ -31,6 +32,15 @@ dist/
 node_modules/
 .openai/
 .openai-api-key*
+.deepseek/
+.deepseek-api-key*
+[Dd]eep[Ss]eek.xcconfig
+[Dd]eep[Ss]eek.plist
+[Dd][Ee][Ee][Pp][Ss][Ee][Ee][Kk][_-][Aa][Pp][Ii][_-][Kk][Ee][Yy]*
+*.eddsa
+*.ed25519
+*sparkle*private*
+*sparkle*secret*
 [Oo]pen[Aa][Ii].xcconfig
 [Oo]pen[Aa][Ii].plist
 [Oo][Pp][Ee][Nn][Aa][Ii][_-][Aa][Pp][Ii][_-][Kk][Ee][Yy]*
@@ -100,3 +110,4 @@ BananaJournal*/
 *.store-shm
 *.store-wal
 *.zip
+__pycache__/

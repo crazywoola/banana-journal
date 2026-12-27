@@ -90,13 +90,13 @@ struct JournalMarkdownFiles {
     /// before that step, the previous versions of only the touched pages survive.
     func apply(_ changes: [Change], newIndex: Data, replacing oldIndex: String?,
                progress: JournalProgress? = nil) throws {
-        guard try Self.read(index).map(Self.digest) == oldIndex else { throw JournalMarkdownError.changed }
         let reporter = JournalProgressReporter(total: changes.count, progress: progress)
         if changes.isEmpty {
-            try Self.write(newIndex, to: index)
+            try commit(newIndex, replacing: oldIndex)
             reporter.finish()
             return
         }
+        guard try Self.read(index).map(Self.digest) == oldIndex else { throw JournalMarkdownError.changed }
         let pages = try changes.map { change in
             let current = try Self.read(page(change.day))
             guard current.map(Self.digest) == change.expected else { throw JournalMarkdownError.changed }
@@ -109,7 +109,7 @@ struct JournalMarkdownFiles {
                 try replace(change.day, with: change.data, expected: change.expected)
                 reporter.completed(offset + 1)
             }
-            try Self.write(newIndex, to: index)
+            try commit(newIndex, replacing: oldIndex)
         } catch {
             try recover()
             throw error
@@ -117,6 +117,22 @@ struct JournalMarkdownFiles {
         // If cleanup fails, recovery recognizes the committed index next time.
         try? FileManager.default.removeItem(at: undo)
         reporter.finish()
+    }
+
+    /// A restore can replace the private index while a batch is writing its
+    /// pages. Verify the preflight revision again at the actual commit point.
+    private func commit(_ data: Data, replacing expected: String?) throws {
+        var coordinationError: NSError?
+        var failure: Error?
+        NSFileCoordinator().coordinate(writingItemAt: index, options: .forReplacing,
+                                       error: &coordinationError) { url in
+            do {
+                guard url.standardizedFileURL.path == index.standardizedFileURL.path,
+                      try Self.read(url).map(Self.digest) == expected else { throw JournalMarkdownError.changed }
+                try Self.write(data, to: url)
+            } catch { failure = error }
+        }
+        if let error = coordinationError ?? failure { throw error }
     }
 
     func recover() throws {

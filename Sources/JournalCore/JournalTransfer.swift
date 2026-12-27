@@ -10,6 +10,7 @@ public struct JournalTransfer: Sendable {
         try JournalDisk.validate(incoming)
         let current = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
         var copies = [JournalEntry]()
+        var restoredIDs = [UUID: UUID]()
         for entry in incoming where entry.deletedAt == nil {
             if let local = current[entry.id], local.deletedAt == nil,
                local.day == entry.day, local.mood == entry.mood, local.text == entry.text { continue }
@@ -22,6 +23,7 @@ public struct JournalTransfer: Sendable {
             while current[copyID]?.deletedAt != nil {
                 copyID = UUID.stable("recovery:\(copyID)")
             }
+            restoredIDs[entry.id] = copyID
             guard current[copyID] == nil else { continue }
             var copy = entry
             copy.id = copyID
@@ -29,6 +31,11 @@ public struct JournalTransfer: Sendable {
             copy.sourceHash = nil
             copy.syncHistory = nil
             copies.append(copy)
+        }
+        // Build the complete ID map first so forward references and cycles
+        // survive a fresh-device restore, including across multiple days.
+        for i in copies.indices {
+            copies[i].text = JournalReference.remapping(copies[i].text, with: restoredIDs)
         }
         return copies
     }

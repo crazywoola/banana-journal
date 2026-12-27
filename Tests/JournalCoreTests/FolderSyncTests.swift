@@ -281,4 +281,16 @@ final class FolderSyncTests: XCTestCase {
         XCTAssertThrowsError(try exchange([entry("w")], from: phone))
         XCTAssertEqual(try Data(contentsOf: victim), data)
     }
+
+    func testOwnSnapshotWithLowercaseReplicaIDUpdatesInPlace() throws {
+        let id = try XCTUnwrap(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
+        let file = sync.appendingPathComponent("journal-\(id.uuidString).sqlite")
+        let lower = sync.appendingPathComponent("journal-\(id.uuidString.lowercased()).sqlite")
+        var entries = try exchange([entry("最初")], from: id).entries
+        try FileManager.default.moveItem(at: file, to: lower)
+        entries[0].text = "修改后"
+        let updated = try exchange(entries, from: id)
+        XCTAssertEqual(try JournalDatabase.decode(Data(contentsOf: lower)), updated.entries)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: sync.path).count, 1)
+    }
 }

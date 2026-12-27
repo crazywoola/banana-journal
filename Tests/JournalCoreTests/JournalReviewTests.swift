@@ -68,4 +68,13 @@ final class JournalReviewTests: XCTestCase {
         XCTAssertEqual(data, Data([0x0A]))
         XCTAssertEqual(samples.values, [[0, 0]])
     }
+
+    func testLongJournalStillAppearsInTaskReview() {
+        for prefix in [String(repeating: "日记\n", count: 410), String(repeating: "語", count: 11_000)] {
+            let sample = JournalEntry(day: "2026-02-12", text: prefix + "\n~~~\n- [ ] 示例\n~~~\n1. [ ] 仍需处理")
+            XCTAssertTrue(sample.hasOpenTasks)
+            XCTAssertFalse(JournalEntry(day: sample.day, text: prefix + "\n~~~\n- [ ] 示例\n~~~\n1. [x] 已处理").hasOpenTasks)
+            XCTAssertEqual(MarkdownPreview.blocks(sample.text).map(\.kind), [.prose])
+        }
+    }
 }
