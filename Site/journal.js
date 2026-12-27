@@ -3,6 +3,8 @@ const byId = id => document.getElementById(id)
 const draft = byId('draft')
 const search = byId('search')
 const feed = byId('feed')
+const film = byId('intro-film')
+const playFilm = byId('play-film')
 const examples = [
   { zh: '山路拐弯的地方，有一间绿色屋顶的小房子。想在那儿住上一个夏天。 #散步 [[小屋]]',
     en: 'A cottage with a green roof, just around the bend. I could spend a whole summer there. #Walks [[Cottage]]',
@@ -137,6 +139,10 @@ function localize() {
   byId('language').href = t('?lang=en', './')
   byId('language').lang = t('en', 'zh-Hans')
   byId('language').querySelector('span').textContent = t('EN', '中文')
+  // Chinese titles are part of the film. Translate them on the English page.
+  for (const track of film.textTracks) {
+    track.mode = english && track.language === 'en' ? 'showing' : 'disabled'
+  }
   const date = new Date()
   byId('date').textContent = date.toLocaleDateString(locale, { month: 'long', day: 'numeric' })
   byId('weekday').textContent = date.toLocaleDateString(locale, { weekday: 'long' })
@@ -145,6 +151,43 @@ function localize() {
   byId('export').title = t('将本页示例和试写内容导出为 Markdown', 'Download all demo entries as Markdown')
   render()
 }
+
+// Pages can return the whole MP4 for byte-range requests. A local blob gives
+// native players a seekable source without a third-party player or a backend.
+function playVideo() {
+  film.controls = true
+  playFilm.hidden = true
+  film.focus({ preventScroll: true })
+  film.play().catch(() => {}) // Native controls remain available if another tap is required.
+}
+function startFilm() {
+  if (playFilm.hidden) return playVideo()
+  if (playFilm.disabled) return
+  playFilm.disabled = true
+  const label = byId('play-label')
+  label.textContent = t('加载中…', 'Loading…')
+  const request = new XMLHttpRequest()
+  request.open('GET', film.src)
+  request.responseType = 'blob'
+  request.onprogress = event => {
+    if (event.lengthComputable) label.textContent = Math.floor(100 * event.loaded / event.total) + '%'
+  }
+  request.onloadend = () => {
+    if (request.status === 200 && request.response?.type === 'video/mp4') {
+      film.src = URL.createObjectURL(request.response)
+    }
+    // If the download failed, let the player retry the original URL.
+    playVideo()
+  }
+  request.send()
+}
+film.controls = false
+playFilm.hidden = false
+document.querySelector('.watch').addEventListener('click', event => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  startFilm()
+})
+playFilm.addEventListener('click', startFilm)
 
 byId('language').onclick = event => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return

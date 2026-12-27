@@ -17,7 +17,7 @@
     <symbol id="apple" viewBox="0 0 24 24">
       <path fill="currentColor" stroke="none" d="M16.9 1c.23 2.8-2.35 5.85-5.16 5.64C11.41 4.12 14.19 1.08 16.9 1Zm3.23 7.68a5 5 0 0 0 .91 8.88c-.48 1.53-2.86 5.5-4.8 5.43-1.52-.05-2.03-.96-3.94-.96s-2.46.92-3.85.99C5.94 23.13 2.4 17.3 2.4 12.88c0-3.55 2.41-6.09 5.4-6.09 1.64 0 3.03 1.01 4.06 1.01 1.01 0 2.93-1.2 4.61-1.12a4.97 4.97 0 0 1 3.66 2Z"/>
     </symbol>
-    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v15m-6-6 6 6 6-6"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M9.5 7.7v8.6l7-4.3Z"/></symbol>
     <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M2.5 12h19"/></symbol>
     <symbol id="journal" viewBox="0 0 24 24"><path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 19q0-2 2-2h13M9 8h6m-6 3h4"/></symbol>
     <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.6 7.1 1-5.1 5 .95 7-6.05-3.4-6.05 3.4.95-7-5.1-5 7.1-1Z"/></symbol>
@@ -32,8 +32,9 @@
   <header class="wrap">
     <a class="brand" href="#top"><img src="assets/mark.png" width="39" height="39" alt=""><span data-en="Banana Journal">蕉记</span></a>
     <nav aria-label="导航" data-label="Navigation">
-      <a href="#demo" data-en="Try it">试一试</a>
-      <a href="#features" data-en="Features">功能</a>
+      <a href="#demo" data-en="Try it">在线试写</a>
+      <a href="#updates" data-en="What’s new">最新功能</a>
+      <a href="#features" data-en="Features">功能概览</a>
       <a href="#faq" data-en="FAQ">常见问题</a>
       <a href="https://github.com/crazywoola/banana-journal">GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></a>
     </nav>
@@ -55,7 +56,7 @@
           <a class="download" href="https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg">
             <svg aria-hidden="true"><use href="#apple"/></svg><span data-en="Download for Mac">下载 Mac 版</span>
           </a>
-          <a href="#demo" class="try"><span data-en="Try it here">在线试写</span><svg aria-hidden="true"><use href="#down"/></svg></a>
+          <a href="#video" class="watch"><svg aria-hidden="true"><use href="#play"/></svg><span data-en="Watch demo">观看视频</span><small>1:03</small></a>
         </div>
         <div class="requirements"><a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.4.1">v1.4.1</a> · macOS 14+ · <span data-en="Apple silicon &amp; Intel">Apple 芯片与 Intel</span></div>
       </div>
@@ -101,6 +102,58 @@
         </div>
       </div>
       <p class="caption"><svg aria-hidden="true"><use href="#lock"/></svg><span data-en="Interactive demo. Entries stay in this tab and disappear on reload.">互动演示 · 试写内容仅保留在当前页面，刷新后清空。</span></p>
+    </section>
+
+    <section class="release wrap" aria-labelledby="updates">
+      <div class="film" id="video">
+        <div class="player">
+          <video id="intro-film" width="1920" height="1080" preload="none" controls playsinline
+                 poster="assets/intro-poster.webp" src="assets/intro-zh.mp4"
+                 aria-label="蕉记介绍视频，从河边的一次散步说起" data-label="Introducing Banana Journal, a walk by the river">
+            <track kind="subtitles" label="English" srclang="en" src="assets/intro-en.vtt">
+            <track kind="subtitles" label="简体中文" srclang="zh-Hans" src="assets/intro-zh.vtt">
+          </video>
+          <button type="button" id="play-film" hidden>
+            <span><svg aria-hidden="true"><use href="#play"/></svg><span id="play-label" data-en="Play demo">播放介绍</span><small>1:03</small></span>
+          </button>
+        </div>
+        <div class="film-info">
+          <span data-en="A walk by the river · Mac &amp; iPhone">从河边的一次散步说起 · Mac 与 iPhone</span>
+          <a href="assets/intro-zh.mp4" download="BananaJournal-Intro.mp4"><svg aria-hidden="true"><use href="#save"/></svg><span data-en="Download video">下载视频</span></a>
+        </div>
+      </div>
+      <div class="changes">
+        <div class="release-title">
+          <h2 id="updates" data-en="What’s new">最新功能</h2>
+          <a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.4.1"><span data-en="v1.4.1 notes">v1.4.1 更新说明</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        </div>
+        <ul>
+          <li>
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#fae5a4" stroke="none" d="M4 29Q-1 12 16 6Q35 0 43 17T34 42Q12 50 4 29"/>
+              <rect x="12" y="13" width="24" height="23" rx="4"/><path d="M12 20h24M18 10v6m12-6v6M18 25h1m5 0h1m5 0h1m-13 6h1m5 0h1"/><circle cx="30.5" cy="31" r="2" fill="currentColor"/>
+            </svg>
+            <div><h3 data-en="Find days you wrote">一眼看出哪天写过日记</h3>
+            <p data-en="A dot marks each day with an entry. Tap anywhere in a date’s cell to revisit it.">日历上的小圆点标记着写过日记的日子。轻点日期，就能翻回那一天。</p></div>
+          </li>
+          <li>
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#d9e7cb" stroke="none" d="M3 24Q5 6 20 4T44 18Q49 35 31 42T3 24"/>
+              <circle cx="24" cy="24" r="13"/><path fill="currentColor" d="M24 11a13 13 0 0 1 0 26Z"/>
+            </svg>
+            <div><h3 data-en="Preview your theme">切换外观，立即预览</h3>
+            <p data-en="Choose Light, Dark, or System and see the change while Settings is still open.">跟随系统、浅色、深色三种外观，在设置里就能看到切换后的效果。</p></div>
+          </li>
+          <li>
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#f5dac7" stroke="none" d="M3 22Q8 3 27 5T45 26Q40 46 19 43T3 22"/>
+              <rect x="10" y="14" width="28" height="20" rx="4"/><path d="M18 19v10m-2-10h4m-4 10h4m4-5h8"/>
+            </svg>
+            <div><h3 data-en="See where you’re typing">写作时，焦点更清楚</h3>
+            <p data-en="The toolbar sits apart from your text. A clearer outline shows which field is active as you write or search.">工具栏和正文分开，写日记或搜索时，边框会标出正在输入的位置。</p></div>
+          </li>
+        </ul>
+      </div>
     </section>
 
     <section class="features wrap" id="features">

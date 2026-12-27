@@ -29,7 +29,7 @@ input::placeholder, textarea::placeholder { color: #73796f; opacity: 1 }
 svg { width: 1.2em; height: 1.2em; flex-shrink: 0; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8 }
 a, button { transition: color .15s, background .15s, box-shadow .15s }
 .wrap { width: min(86%, 1140px); margin-inline: auto }
-section[id] { scroll-margin-top: 32px }
+section[id], #video, #updates { scroll-margin-top: 32px }
 header, footer, nav, nav a, .language, .brand, .actions, .actions a, .guide { display: flex; align-items: center }
 header { min-height: 96px; gap: 27px }
 .brand { flex: 0 0 auto; gap: 10px; font-size: 23px; line-height: 1.35; font-weight: 700; letter-spacing: .04em }
@@ -38,8 +38,9 @@ header { min-height: 96px; gap: 27px }
 header .brand, footer .brand { margin-right: auto }
 nav { gap: clamp(22px, 3vw, 42px) }
 nav, .language, footer { font-size: 15px; font-weight: 500; color: #45564a }
-nav a, .language { gap: 5px; min-height: 44px }
+nav a, .language { gap: 5px; min-height: 44px; white-space: nowrap }
 nav svg { width: 15px; height: 15px }
+nav a[href="#updates"]::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #ebb947; margin-right: 2px }
 .language { padding-left: 24px; gap: 8px; position: relative }
 .language::before { content: ""; position: absolute; left: 0; width: 1px; height: 17px; background: #cccec1 }
 
@@ -57,13 +58,18 @@ h1:lang(en) em { font-style: italic }
 .intro p:lang(en) { line-height: 1.6; max-width: 24em }
 .painting { width: 64.5%; height: auto; max-width: 100%; position: absolute; top: 51%; transform: translateY(-50%); right: -5%; pointer-events: none }
 .actions { margin-top: 32px; gap: 28px }
+@media (min-width: 771px) {
+  .actions { width: max-content }
+}
 .actions a { gap: 10px; min-height: 50px; font-weight: 600; white-space: nowrap }
 .actions .download { color: white; background: var(--green); padding: 0 24px; border-radius: 13px; box-shadow: inset 0 1px 0 #ffffff1a, 0 3px 6px #31523c14 }
 .download svg { width: 20px; height: 20px; margin-top: -2px }
 .download:hover { background: #1c4830; box-shadow: 0 4px 14px #24462a2a }
-.try { color: var(--green) }
-.try svg { transition: transform .18s }
-.try:hover svg { transform: translateY(3px) }
+.watch { color: var(--green) }
+.watch svg, #play-film svg { width: 23px; height: 23px; stroke-width: 1.6 }
+.watch small, #play-film small { font-size: .82em; font-weight: 450; font-variant-numeric: tabular-nums }
+.watch small { color: var(--olive); margin-left: -4px }
+.watch:hover svg { fill: var(--highlight) }
 .requirements { font-size: 13px; color: var(--olive); margin-top: 13px; word-spacing: .05em }
 .requirements a:hover { text-decoration: underline }
 
@@ -122,9 +128,37 @@ form { padding: 17px 16px 13px; border: 1px solid #dce1d5; border-radius: 17px; 
 .token { color: var(--green); font-weight: 550; overflow-wrap: anywhere; max-width: 100%; text-align: start }
 .caption { justify-content: center; gap: 6px; color: var(--olive); text-align: center; font-size: 13px; margin-top: 26px }
 
+/* The film keeps its place while the browser loads the first frame. */
+.release, .features, .faq { padding-top: 126px }
+.release { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(340px, 1fr); gap: 6%; align-items: center }
+.player { position: relative; border-radius: 18px; box-shadow: 0 18px 46px -18px #34462b38; background: #eeefe4; isolation: isolate }
+.player::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid #34462b23; pointer-events: none }
+.player video { display: block; width: 100%; height: auto; aspect-ratio: 16/9; border-radius: inherit }
+#play-film { position: absolute; inset: 0; border-radius: inherit; container-type: inline-size; color: white }
+#play-film > span {
+  position: absolute; top: 65%; left: 7.7%; display: flex; align-items: center; gap: .55em;
+  padding: .62em 1.05em; font-size: clamp(13px, 2.5cqi, 17px); font-weight: 550;
+  border-radius: 40px; background: var(--green); transition: transform .18s, background .18s;
+}
+#play-film small { color: #d9e7cb }
+#play-film svg { width: 1.4em; height: 1.4em }
+#play-film:disabled { cursor: progress }
+#play-film:disabled small, #play-film:disabled svg { display: none }
+#play-film:hover > span { transform: translateY(-2px); background: #163f2b }
+.film-info, .release-title, .film-info a, .release-title a { display: flex; align-items: center; gap: 5px }
+.film-info, .release-title { justify-content: space-between; gap: 12px }
+.film-info { margin-top: 10px; font-size: 14px; color: var(--olive) }
+.film-info a, .release-title a { color: var(--green); white-space: nowrap; font-weight: 500; min-height: 40px }
+.film-info a:hover, .release-title a:hover { text-decoration: underline; text-underline-offset: 4px }
+.release-title { margin-bottom: 26px; font-size: 14px }
+.release h2, .features h2, .faq h2 { font-size: clamp(32px, 3.45vw, 50px); line-height: 1.35; letter-spacing: -.035em }
+.changes ul { list-style: none; display: grid; gap: 23px; padding: 0; margin: 0 }
+.changes li { display: flex; gap: 16px }
+.changes li svg { color: var(--green); width: 46px; height: 46px }
+.changes h3 { font-size: 18px; line-height: 1.45; font-weight: 600 }
+.changes p { color: var(--olive); font-size: 15px; line-height: 1.65; margin-top: 4px; text-wrap: pretty }
+
 /* Small hand-drawn illustrations and an unboxed guide. */
-.features, .faq { padding-top: 126px }
-.features h2, .faq h2 { font-size: clamp(32px, 3.45vw, 50px); line-height: 1.35; letter-spacing: -.035em }
 .features h2 { max-width: 18em }
 .chapters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7%; margin-top: 58px }
 .sketch { width: 102px; height: 78px; margin: 0 0 19px -6px; stroke-width: 2.1; color: var(--green) }
@@ -151,6 +185,14 @@ footer .brand, footer .brand:lang(en) { font-size: 18px }
   .intro { width: 46% }
   .actions { gap: 20px }
   .actions .download { padding-inline: 17px }
+  .release { gap: 4%; grid-template-columns: minmax(0, 1.2fr) minmax(315px, 1fr) }
+  .release-title { margin-bottom: 18px }
+  .changes ul { gap: 16px }
+  .changes li { gap: 11px }
+  .changes li svg { width: 39px; height: 39px }
+  .changes p { font-size: 14px }
+  .film-info { font-size: 13px }
+  nav a[href="#features"] { display: none }
   .chapters { gap: 4% }
   .faq { grid-template-columns: 30% 1fr }
   .sheet { padding: 25px }
@@ -164,7 +206,7 @@ footer .brand, footer .brand:lang(en) { font-size: 18px }
   .language { padding-left: 15px }
   nav { gap: 16px }
   nav, .language { font-size: 14px }
-  nav a:first-child, nav a:nth-child(2) { display: none }
+  nav a[href="#faq"] { display: none }
   .hero { padding-block: 32px 40px; text-align: center }
   .intro { width: 100% }
   .intro p, h1 { margin-inline: auto }
@@ -195,7 +237,12 @@ footer .brand, footer .brand:lang(en) { font-size: 18px }
   .tools button, .save-star { width: 42px; height: 42px }
   #add { margin-left: auto }
   .caption { font-size: 12px; margin-top: 20px }
-  .features, .faq { padding-top: 80px }
+  .release, .features, .faq { padding-top: 80px }
+  .release { display: flex; flex-direction: column; align-items: stretch; gap: 46px }
+  .changes ul { gap: 22px }
+  .changes li { gap: 14px }
+  .changes p { font-size: 15px }
+  .release-title { margin-bottom: 24px }
   .chapters, .faq { display: block }
   .chapters { margin-top: 38px }
   .chapters article + article { margin-top: 35px }
@@ -207,14 +254,20 @@ footer .brand, footer .brand:lang(en) { font-size: 18px }
   footer .brand { width: 100% }
 }
 @media (max-width: 540px) {
-  nav a:nth-child(3) { display: none }
+  nav a[href^="https"] { display: none }
   .hero { padding: 24px 0 28px }
   .intro p { font-size: 15px; max-width: 22em }
   .actions a { font-size: 15px; gap: 8px }
   .sheet { padding: 16px 14px }
-  .features h2, .faq h2 { font-size: 29px }
+  .release h2, .features h2, .faq h2 { font-size: 29px }
+  .film-info { font-size: 12px; margin-top: 4px }
+  .player { border-radius: 13px }
   .caption { align-items: baseline; line-height: 1.55 }
   .caption svg { position: relative; top: 2px }
+}
+@media (max-width: 500px) {
+  header .brand:lang(en) span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px }
+  .watch:lang(en) small { display: none }
 }
 @media (max-width: 380px) {
   header .brand:lang(en), header .brand { font-size: 16px }
@@ -222,12 +275,17 @@ footer .brand, footer .brand:lang(en) { font-size: 18px }
   header { gap: 10px }
   .language { padding-left: 10px }
   .language svg { display: none }
+  nav { gap: 10px }
+  nav a[href="#updates"]::before { display: none }
+  .watch small { display: none }
   h1 { font-size: 39px }
   .actions { gap: 14px }
   .actions .download { padding-inline: 13px }
   .actions a { font-size: 14px }
+  .actions:lang(en) a { gap: 5px }
+  .actions:lang(en) .download { padding-inline: 8px }
   .requirements { font-size: 11px }
-  .features h2 { font-size: 26px }
+  .features h2, .release h2 { font-size: 26px }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto }

@@ -40,5 +40,18 @@ with tempfile.TemporaryDirectory() as folder:
     url = RELEASES + f"/download/v{version}/{dmg.name}"
     assert archive.get("url") == url
     for path in ["README.md", "README.en.md", "Site/index.html"]:
-        assert url in (root / path).read_text(), "Update the download link in " + path
-print("Update metadata and public download links match the build")
+        page = (root / path).read_text()
+        assert url in page, "Update the download link in " + path
+        assert set(re.findall(r'/releases/tag/v([0-9.]+)', page)) == {version}, "Update release notes in " + path
+        assert '#video"' in page, "Missing film link in " + path
+
+site = root / "Site"
+homepage = (site / "index.html").read_text()
+for anchor in ["updates", "video"]:
+    assert homepage.count(f'id="{anchor}"') == 1
+for asset in re.findall(r'(?:src|href|poster)="(assets/[^"]+)"', homepage):
+    assert (site / asset).is_file(), "Missing homepage asset " + asset
+captions = [(site / f"assets/intro-{lang}.vtt").read_text() for lang in ("zh", "en")]
+times = [re.findall(r"^.* --> .*$", track, re.MULTILINE) for track in captions]
+assert times[0] and times[0] == times[1], "Keep Chinese and English video cues in sync"
+print("Update metadata, release links and homepage assets verified")

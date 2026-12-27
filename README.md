@@ -1,11 +1,19 @@
 <p align="center"><img src="Site/assets/mark.png" width="72" alt="蕉记"></p>
 <h1 align="center">蕉记 · Banana Journal</h1>
 <p align="center">把一天里的零散想法写下来，再顺着引用找回它们。</p>
-<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://banana-journal.pages.dev/">在线试写</a> · <a href="https://github.com/crazywoola/banana-journal/releases/latest">下载 Mac 版</a> · <a href="Docs/Guide.md">使用手册</a></p>
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://banana-journal.pages.dev/#demo">在线试写</a> · <a href="https://banana-journal.pages.dev/#video">观看视频（1:03）</a> · <a href="https://github.com/crazywoola/banana-journal/releases/latest">下载 Mac 版</a> · <a href="Docs/Guide.md">使用手册</a></p>
 
 ![山景与小屋](Site/assets/hills.png)
 
 蕉记是一款原生 Mac 和 iPhone 日记应用。每天一份 Markdown，离线可用，无需注册。SQLite 为日记建立可重建的搜索索引。需要换设备时，可以连接自己的 iCloud 云盘。
+
+## 最新功能 · [v1.4.1](https://github.com/crazywoola/banana-journal/releases/tag/v1.4.1)
+
+- **日历**　写过日记的日期下方有小圆点。整格都能点，iPhone 上也能选到跨六周月份的最后一天。
+- **外观**　在设置里选择跟随系统、浅色或深色，立即预览效果。
+- **编辑器**　工具栏与正文分开，写作和搜索时更容易看清当前输入位置。
+
+[观看《从河边的一次散步说起》](https://banana-journal.pages.dev/#video) · [下载 MP4](https://banana-journal.pages.dev/assets/intro-zh.mp4)
 
 ## 安装
 

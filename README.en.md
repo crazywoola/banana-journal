@@ -1,11 +1,19 @@
 <p align="center"><img src="Site/assets/mark.png" width="72" alt="Banana Journal"></p>
 <h1 align="center">Banana Journal · 蕉记</h1>
 <p align="center">Jot down a thought today. Follow its links to see where it takes you.</p>
-<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://banana-journal.pages.dev/?lang=en">Try the demo</a> · <a href="https://github.com/crazywoola/banana-journal/releases/latest">Download for Mac</a> · <a href="Docs/Guide.md">Detailed guide in Chinese</a></p>
+<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://banana-journal.pages.dev/?lang=en#demo">Try the demo</a> · <a href="https://banana-journal.pages.dev/?lang=en#video">Watch the video (1:03)</a> · <a href="https://github.com/crazywoola/banana-journal/releases/latest">Download for Mac</a> · <a href="Docs/Guide.md">Detailed guide in Chinese</a></p>
 
 ![Hills and a small house](Site/assets/hills.png)
 
 Banana Journal is a native journal for Mac and iPhone. Write offline without an account. Each day lives in a readable Markdown file. A rebuildable SQLite index powers search. Connect your own iCloud Drive folder to use the same library on another device. The app interface is currently in Simplified Chinese.
+
+## What’s new in [v1.4.1](https://github.com/crazywoola/banana-journal/releases/tag/v1.4.1)
+
+- **Calendar** · A dot marks each day with an entry. Tap anywhere in a date’s cell, even in the sixth row on iPhone.
+- **Appearance** · Preview Light, Dark, or System while Settings is open.
+- **Editor** · The toolbar sits apart from your text, and the active field is easier to spot as you write or search.
+
+[Watch *A walk by the river* with English subtitles](https://banana-journal.pages.dev/?lang=en#video) · [Download MP4](https://banana-journal.pages.dev/assets/intro-zh.mp4) · [English subtitles](https://banana-journal.pages.dev/assets/intro-en.vtt)
 
 ## Install
 

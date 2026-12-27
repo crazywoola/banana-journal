@@ -39,7 +39,11 @@ Scripts/release-mac.sh appcast .local/release/notes.txt
 
 ## 静态官网
 
-[官网](https://banana-journal.pages.dev/) 使用 [Site/](../Site) 中的静态资源。Cloudflare Pages 项目为 `banana-journal`，生产分支为 `main`。先用独立预览分支验证中英文、试写与导出，确认正式下载链接可用后再部署。只上传这一目录，请勿把仓库根目录作为部署目录。
+[官网](https://banana-journal.pages.dev/) 使用 [Site/](../Site) 中的静态资源。Cloudflare Pages 项目为 `banana-journal`，生产分支为 `main`。只上传这一目录，请勿把仓库根目录作为部署目录。
+
+- 更新官网和中英文 README 的「最新功能」、版本号与发布说明链接。运行 `python3 Scripts/test-distribution.py` 核对链接、资源与双语字幕时间码。
+- 先用独立预览分支验证中英文页面、试写、导出和正式下载链接。打开 `/#video` 和 `/?lang=en#video`，确认点击前不加载 MP4，播放后可拖动进度，英文字幕随页面语言切换。
+- 替换视频时仅使用演示数据，同时更新封面、两份 WebVTT 字幕和页面标注的时长。播放器点击后将完整视频加载到浏览器以支持快进，请保持文件轻量。
 
 ```sh
 npx wrangler@4 pages deploy Site --project-name banana-journal --branch preview
