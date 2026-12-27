@@ -15,6 +15,7 @@ struct KeyPanel: View {
     @State private var failure: String?
     @State private var removing = false
     @FocusState private var editingModel: Bool
+    @FocusState private var editingKey: Bool
 
     private var destination: InsightPreferences {
         InsightPreferences(provider: provider, model: model)
@@ -33,9 +34,14 @@ struct KeyPanel: View {
                         }
                     }.pickerStyle(.segmented).labelsHidden()
                     credential
-                    Divider()
                     modelSelection
-                    privacy
+                    HStack(alignment: .top, spacing: JournalStyle.Space.small) {
+                        Image(systemName: JournalIcon.privacy).foregroundStyle(Color.leaf).accessibilityHidden(true)
+                        privacy
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(JournalStyle.Space.medium)
+                    .background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
                 }
                 .font(JournalStyle.TypeStyle.body)
                 .foregroundStyle(Color.quiet)
@@ -50,7 +56,7 @@ struct KeyPanel: View {
             HStack {
                 if configured {
                     Button("移除密钥", role: .destructive) { removing = true }
-                        .buttonStyle(.plain).foregroundStyle(.red).disabled(request != nil)
+                        .buttonStyle(.plain).foregroundStyle(Color.destructive).disabled(request != nil)
                 }
                 Spacer()
                 Button(key.isEmpty ? "保存设置" : "保存密钥", action: save)
@@ -76,14 +82,15 @@ struct KeyPanel: View {
     private var credential: some View {
         VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
             HStack {
-                Text(provider.rawValue + " API Key").fontWeight(.medium).foregroundStyle(Color.ink)
+                Text(provider.rawValue + " API Key").font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
                 Spacer()
                 if configured {
                     Label("已保存在本机", systemImage: JournalIcon.protected)
                         .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.leaf)
                 }
             }
-            SecureField(configured ? "输入新密钥以替换" : "粘贴你的密钥", text: $key)
+            SecureField("API Key", text: $key,
+                        prompt: Text(configured ? "输入新密钥以替换" : "粘贴你的密钥").foregroundColor(.hint))
                 .id(provider)
                 .accessibilityLabel(provider.rawValue + " API Key")
                 .privacySensitive().autocorrectionDisabled()
@@ -91,10 +98,8 @@ struct KeyPanel: View {
                 .textInputAutocapitalization(.never)
                 .keyboardType(.asciiCapable)
                 #endif
-                .textFieldStyle(.plain).padding(JournalStyle.Space.medium)
-                .foregroundStyle(Color.ink)
-                .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
-                .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.row).strokeBorder(Color.hairline).allowsHitTesting(false))
+                .focused($editingKey)
+                .journalField(focused: editingKey)
                 .disabled(request != nil)
                 .onChange(of: key) { catalog = nil; failure = nil }
             Text("各供应商的密钥分别保存在本机钥匙串，其他设备需单独设置。")
@@ -105,7 +110,7 @@ struct KeyPanel: View {
     private var modelSelection: some View {
         VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
             HStack {
-                Text("文本模型").fontWeight(.medium).foregroundStyle(Color.ink)
+                Text("文本模型").font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
                 Spacer()
                 if request != nil {
                     ProgressView().controlSize(.small)
@@ -129,16 +134,16 @@ struct KeyPanel: View {
             } label: {
                 JournalMenuLabel(title: manual ? "手动输入…" : model, fillsWidth: true)
                     .padding(.horizontal, JournalStyle.Space.tight)
-                    .frame(maxWidth: .infinity, minHeight: JournalStyle.actionHeight)
+                    .frame(maxWidth: .infinity, minHeight: JournalStyle.fieldHeight)
                     .contentShape(Rectangle())
             }
             .quietMenu()
-            .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
-            .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.row).strokeBorder(Color.hairline).allowsHitTesting(false))
+            .paperSurface()
             .accessibilityLabel(manual ? "手动输入…" : model)
             .accessibilityIdentifier("insight.models")
             if manual {
-                TextField("模型 ID，例如 " + provider.defaultModel, text: $model)
+                TextField("模型 ID", text: $model,
+                          prompt: Text("模型 ID，例如 " + provider.defaultModel).foregroundColor(.hint))
                     .accessibilityIdentifier("insight.customModel")
                     .focused($editingModel)
                     .autocorrectionDisabled()
@@ -146,10 +151,7 @@ struct KeyPanel: View {
                     .textInputAutocapitalization(.never)
                     .keyboardType(.asciiCapable)
                     #endif
-                    .textFieldStyle(.plain).padding(JournalStyle.Space.medium)
-                    .foregroundStyle(Color.ink)
-                    .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
-                    .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.row).strokeBorder(Color.hairline).allowsHitTesting(false))
+                    .journalField(focused: editingModel)
                     .onChange(of: model) { failure = nil }
             }
             if let catalog {

@@ -116,6 +116,7 @@ struct SettingsPanel: View {
     @State private var providerStatus = ""
     @State private var disconnecting = false
     @State private var confirmation = ""
+    @FocusState private var confirmingReset: Bool
     @State private var removeKey = false
     @State private var picking = false
     @State private var exporting = false
@@ -151,10 +152,11 @@ struct SettingsPanel: View {
                     }.disabled(busy)
                 }
                 Text(report != nil ? "确认导入" : page.rawValue).font(JournalStyle.TypeStyle.sheetTitle)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
 
                 ToolButton(icon: JournalIcon.close, label: "关闭") { dismiss() }.disabled(busy)
-            }.padding(.horizontal, JournalStyle.Space.large).padding(.vertical, 19)
+            }.padding(.horizontal, 22).padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.Space.medium)
             if busy {
                 VStack(spacing: JournalStyle.Space.small) {
                     HStack {
@@ -174,60 +176,7 @@ struct SettingsPanel: View {
                     else {
                         switch page {
                         case .home:
-                            section {
-                                action("iCloud 备份", JournalIcon.cloud, detail: book.mode == .local ? "未开启" : (book.syncIssue == nil ? "已开启" : "需检查")) {
-                                    page = .backup
-                                }
-                                Divider()
-                                action("关联洞察", JournalIcon.insights, detail: providerStatus) { showKey = true }
-                            }
-                            section {
-                                action("导入 Logseq 日记", JournalIcon.importFile) { pick(.logseq) }
-                                    .disabled(book.syncing || book.readOnly)
-                                Divider()
-                                action("日记与迁移", JournalIcon.folder) { page = .files }
-                                Divider()
-                                action("数据库与搜索", JournalIcon.database) { page = .database }
-                            }
-                            Menu {
-                                Picker("外观", selection: $appearance) {
-                                    ForEach(JournalAppearance.allCases, id: \.self) { option in
-                                        Text(option.title).tag(option)
-                                    }
-                                }.pickerStyle(.inline)
-                            } label: {
-                                HStack {
-                                    Label("外观", systemImage: JournalIcon.appearance)
-                                    Spacer()
-                                    JournalMenuLabel(title: appearance.title)
-                                }
-                                .padding(.horizontal, 13).padding(.vertical, 3)
-                                .contentShape(Rectangle())
-                            }
-                            .quietMenu().accessibilityLabel("外观").accessibilityValue(appearance.title)
-                            #if os(macOS)
-                            Toggle(isOn: $showMenuExtra) {
-                                Label("菜单栏快速记录", systemImage: JournalIcon.compose)
-                                    .foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .leading)
-                            }.toggleStyle(.switch).controlSize(.small).padding(.horizontal, 13).padding(.top, 5)
-                            #endif
-                            Divider().padding(.horizontal, JournalStyle.Space.medium)
-                            Button {
-                                confirmation = ""
-                                removeKey = false
-                                feedback = nil
-                                errorText = nil
-                                page = .reset
-                            } label: {
-                                HStack {
-                                    Label("重置工作区", systemImage: JournalIcon.reset)
-                                    Spacer()
-                                    Image(systemName: JournalIcon.forward).font(.caption)
-                                }.frame(minHeight: 36).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain).foregroundStyle(.red)
-                            .padding(.horizontal, 13)
-                            .accessibilityIdentifier("workspace.reset")
+                            home
                         case .reset:
                             resetOptions
                         case .backup:
@@ -269,9 +218,12 @@ struct SettingsPanel: View {
                     }
                 }
                 .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet).lineSpacing(4)
-                .padding(.horizontal, 22).padding(.bottom, 25).disabled(busy).journalScrollContent()
+                .padding(.horizontal, 22).padding(.bottom, JournalStyle.Space.regular).disabled(busy).journalScrollContent()
             }
-        }.sheetSize(465, 560).foregroundStyle(Color.ink).background(Color.canvas)
+            .id(report == nil ? page.rawValue : "确认导入")
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+        }.sheetSize(480, 560).foregroundStyle(Color.ink).background(Color.canvas)
         .interactiveDismissDisabled(busy)
         .sheet(isPresented: $showKey, onDismiss: checkKey) { KeyPanel() }
         .onAppear(perform: checkKey)
@@ -312,6 +264,99 @@ struct SettingsPanel: View {
         .onDisappear { if !busy { book.importing = false } }
     }
 
+    @ViewBuilder private var home: some View {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+            groupTitle("外观")
+            HStack(spacing: JournalStyle.Space.medium) {
+                ForEach(JournalAppearance.allCases, id: \.self) { option in
+                    AppearanceChoice(option: option, selection: $appearance)
+                }
+            }
+        }
+        settingsGroup("应用") {
+            settingRow("iCloud 备份", JournalIcon.cloud,
+                       detail: book.mode == .local ? "未开启" : (book.syncIssue == nil ? "已开启" : "需检查"),
+                       warning: book.syncIssue != nil) { page = .backup }
+            rowDivider
+            settingRow("关联洞察", JournalIcon.insights, detail: providerStatus) { showKey = true }
+            #if os(macOS)
+            rowDivider
+            Toggle(isOn: $showMenuExtra) {
+                rowLabel("菜单栏快速记录", JournalIcon.compose)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch).controlSize(.small)
+            .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.rowHeight)
+            #endif
+        }
+        settingsGroup("数据管理") {
+            settingRow("导入 Logseq 日记", JournalIcon.importFile) { pick(.logseq) }
+                .disabled(book.syncing || book.readOnly)
+            rowDivider
+            settingRow("日记与迁移", JournalIcon.folder) { page = .files }
+            rowDivider
+            settingRow("数据库与搜索", JournalIcon.database) { page = .database }
+        }
+        settingRow("重置工作区", JournalIcon.reset, destructive: true) {
+            confirmation = ""
+            removeKey = false
+            feedback = nil
+            errorText = nil
+            page = .reset
+        }
+        .padding(.horizontal, JournalStyle.Space.small)
+        .accessibilityIdentifier("workspace.reset")
+    }
+
+    private func groupTitle(_ title: String) -> some View {
+        Text(verbatim: title).font(JournalStyle.TypeStyle.label)
+            .foregroundStyle(Color.quiet).accessibilityAddTraits(.isHeader)
+    }
+
+    private func settingsGroup<Content: View>(_ title: String, @ViewBuilder rows: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            groupTitle(title)
+            VStack(spacing: 0) { rows() }
+                .padding(.horizontal, JournalStyle.Space.small)
+                .padding(.vertical, JournalStyle.Space.tight)
+                .paperSurface(radius: JournalStyle.Radius.button)
+        }
+    }
+
+    private var rowDivider: some View {
+        Color.hairline.opacity(0.75).frame(height: 1).padding(.leading, 38).padding(.trailing, JournalStyle.Space.small)
+    }
+
+    private func rowLabel(_ title: String, _ icon: String, destructive: Bool = false) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 20)
+                .foregroundStyle(destructive ? Color.destructive : .leaf)
+            Text(verbatim: title).font(JournalStyle.TypeStyle.body)
+                .foregroundStyle(destructive ? Color.destructive : .ink)
+        }
+    }
+
+    private func settingRow(_ title: String, _ icon: String, detail: String = "",
+                            warning: Bool = false, destructive: Bool = false,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: JournalStyle.Space.small) {
+                rowLabel(title, icon, destructive: destructive).layoutPriority(1)
+                Spacer(minLength: 0)
+                if !detail.isEmpty {
+                    Text(verbatim: detail).font(JournalStyle.TypeStyle.caption)
+                        .foregroundStyle(warning ? Color.caution : .quiet)
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                }
+                Image(systemName: JournalIcon.forward).font(JournalStyle.menuChevron).foregroundStyle(Color.hint)
+            }
+            .frame(minHeight: JournalStyle.rowHeight)
+            .padding(.horizontal, JournalStyle.Space.small).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).journalHover(destructive ? .destructive.opacity(0.06) : .panel)
+        .accessibilityLabel(title).accessibilityValue(detail)
+    }
+
     @ViewBuilder private var resetOptions: some View {
         let trashed = book.entries.lazy.filter { $0.deletedAt != nil }.count
         section {
@@ -339,18 +384,15 @@ struct SettingsPanel: View {
         VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
             Text("输入 RESET 确认清空本机工作区").foregroundStyle(Color.ink)
                 .font(JournalStyle.TypeStyle.action)
-            TextField("RESET", text: $confirmation)
+            TextField("RESET", text: $confirmation, prompt: Text("RESET").foregroundColor(.hint))
                 .accessibilityIdentifier("workspace.confirmation")
                 .autocorrectionDisabled()
                 #if os(iOS)
                 .textInputAutocapitalization(.characters)
                 .keyboardType(.asciiCapable)
                 #endif
-                .textFieldStyle(.plain).font(.system(.body, design: .monospaced))
-                .foregroundStyle(Color.ink)
-                .padding(JournalStyle.Space.medium)
-                .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
-                .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.row).stroke(Color.hairline))
+                .focused($confirmingReset)
+                .journalField(focused: confirmingReset)
                 .onChange(of: book.libraryRevision) { confirmation = "" }
             if !book.canResetWorkspace && !busy {
                 Text("请等同步、导入或编辑结束后再重置。").font(.caption)
@@ -504,20 +546,12 @@ struct SettingsPanel: View {
     private func section<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) { content() }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 13).padding(.horizontal, JournalStyle.Space.regular)
-            .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.card).stroke(Color.hairline))
+            .paperSurface(radius: JournalStyle.Radius.card)
     }
 
-    private func action(_ label: String, _ icon: String, detail: String = "", _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 13) {
-                Image(systemName: icon).font(.system(size: 16)).frame(width: 20).foregroundStyle(Color.leaf)
-                Text(label).foregroundStyle(Color.ink)
-                Spacer(minLength: 2)
-                if !detail.isEmpty { Text(detail).font(.system(size: 13)) }
-                Image(systemName: JournalIcon.forward).font(.caption).foregroundStyle(Color.hint)
-            }.frame(minHeight: 33).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(label).accessibilityValue(detail)
+    private func action(_ label: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        settingRow(label, icon, action: action)
+            .padding(.horizontal, -JournalStyle.Space.small)
     }
 
     private struct Operation: Sendable {
@@ -588,6 +622,78 @@ struct SettingsPanel: View {
                 errorText = error.localizedDescription
             }
             busy = false
+        }
+    }
+}
+
+/// Previews use the actual journal palette. Splitting the same geometry in
+/// two keeps the system preview readable under either host appearance.
+private struct AppearanceChoice: View {
+    let option: JournalAppearance
+    @Binding var selection: JournalAppearance
+    @State private var hovering = false
+    private var selected: Bool { option == selection }
+
+    var body: some View {
+        Button { selection = option } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    preview.environment(\.colorScheme, option.scheme ?? .light)
+                    if option == .system {
+                        preview.environment(\.colorScheme, .dark)
+                            .mask {
+                                GeometryReader { frame in
+                                    Rectangle().frame(width: frame.size.width / 2)
+                                        .frame(maxWidth: .infinity, alignment: .trailing)
+                                }
+                            }
+                    }
+                }
+                .frame(maxWidth: .infinity).frame(height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
+                .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.tool).strokeBorder(Color.hairline))
+                .padding(3)
+                .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.button)
+                    .strokeBorder(selected ? Color.leaf : hovering ? .hint : .clear, lineWidth: selected ? 2 : 1))
+                .overlay(alignment: .topTrailing) {
+                    if selected {
+                        Image(systemName: JournalIcon.success).font(.system(size: 15, weight: .semibold))
+                            .symbolRenderingMode(.palette).foregroundStyle(Color.onPine, Color.pine)
+                            .background(Color.paper, in: Circle()).padding(7)
+                    }
+                }
+                .accessibilityHidden(true)
+                Text(option.title).font(JournalStyle.TypeStyle.label)
+                    .foregroundStyle(selected ? Color.leaf : .ink)
+            }
+            .frame(maxWidth: .infinity).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hovering = $0 }
+        .accessibilityLabel(option.title).accessibilityIdentifier("appearance.\(option.rawValue)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var preview: some View {
+        Canvas { context, size in
+            let w = size.width
+            func shape(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat,
+                       _ color: Color, radius: CGFloat = 1.5) {
+                let rect = CGRect(x: x * w, y: y, width: width * w, height: height)
+                context.fill(Path(roundedRect: rect, cornerRadius: radius), with: .color(color))
+            }
+            shape(0, 0, 1, size.height, .canvas, radius: 0)
+            shape(0, 0, 0.27, size.height, .panel, radius: 0)
+            context.fill(Path(ellipseIn: CGRect(x: w * 0.055, y: 8, width: 7, height: 7)), with: .color(.honey))
+            shape(0.035, 21, 0.2, 8, .selection, radius: 3)
+            shape(0.065, 24, 0.12, 2, .leaf)
+            shape(0.065, 35, 0.14, 2, .quiet.opacity(0.4))
+            shape(0.065, 44, 0.1, 2, .quiet.opacity(0.4))
+            shape(0.34, 9, 0.28, 4, .ink.opacity(0.86))
+            shape(0.34, 20, 0.59, 20, .paper, radius: 4)
+            shape(0.39, 25, 0.32, 2, .hint.opacity(0.45))
+            shape(0.76, 32, 0.12, 4, .honey, radius: 2)
+            shape(0.34, 47, 0.53, 2, .quiet.opacity(0.45))
+            shape(0.34, 54, 0.38, 2, .quiet.opacity(0.30))
         }
     }
 }

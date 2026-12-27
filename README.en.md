@@ -9,7 +9,7 @@ Banana Journal is a native journal for Mac and iPhone. Write offline without an 
 
 ## Install
 
-- **Mac** · Requires macOS 14 or later on Apple silicon or Intel. Download the [1.4.0 universal disk image](https://github.com/crazywoola/banana-journal/releases/download/v1.4.0/BananaJournal-1.4.0-universal.dmg) and its [SHA-256 checksum](https://github.com/crazywoola/banana-journal/releases/download/v1.4.0/BananaJournal-1.4.0-universal.dmg.sha256). In your download directory, run `shasum -a 256 -c BananaJournal-1.4.0-universal.dmg.sha256` and look for OK. Quit any previous version, open the DMG and drag 蕉记 into Applications.
+- **Mac** · Requires macOS 14 or later on Apple silicon or Intel. Download the [1.4.1 universal disk image](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg) and its [SHA-256 checksum](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg.sha256). In your download directory, run `shasum -a 256 -c BananaJournal-1.4.1-universal.dmg.sha256` and look for OK. Quit any previous version, open the DMG and drag 蕉记 into Applications.
 - **Updates** · Users of 1.3 or earlier must install once by hand. Starting with 1.4, choose 蕉记 → 检查更新… to check GitHub Releases. Enable 自动检查更新 for periodic checks. Automatic checks are off by default, and installation requires confirmation.
 - **iPhone** · Requires iOS 17 or later and Xcode. See [Build from source](#build-from-source) below.
 

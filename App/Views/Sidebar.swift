@@ -15,6 +15,16 @@ struct Sidebar: View {
         #endif
     }
 
+    private var showsCalendar: Bool { calendarOpen || book.frequentTopics.isEmpty }
+
+    private var navigationHeight: CGFloat {
+        #if os(macOS)
+        if compact { return JournalStyle.compactRowHeight }
+        if showsCalendar { return JournalStyle.tool }
+        #endif
+        return JournalStyle.rowHeight
+    }
+
     private var journalSelected: Bool {
         guard book.activePage == .journal else { return false }
         switch book.feed {
@@ -37,17 +47,22 @@ struct Sidebar: View {
                     Spacer(minLength: 0)
                 } else {
                     GeometryReader { viewport in
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: viewport.size.height < 320 ? 0 : 2) {
-                                destinations
-                                separator
-                                favoriteTopics
+                        ScrollViewReader { scroller in
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: showsCalendar || viewport.size.height < 320 ? 0 : 2) {
+                                    destinations
+                                    separator
+                                    favoriteTopics
+                                }
+                                .padding(.bottom, JournalStyle.Space.tight)
+                                .journalScrollContent()
                             }
-                            .padding(.bottom, JournalStyle.Space.small)
-                            .journalScrollContent()
+                            .scrollBounceBehavior(.basedOnSize)
+                            .scrollIndicators(.hidden)
+                            .onChange(of: calendarOpen) {
+                                if calendarOpen { scroller.scrollTo("sidebar.calendar", anchor: .bottom) }
+                            }
                         }
-                        .scrollBounceBehavior(.basedOnSize)
-                        .scrollIndicators(.hidden)
                     }
                 }
                 row(JournalIcon.trash, "回收站", selected: selected(.trash)) { book.select(.trash) }
@@ -156,8 +171,8 @@ struct Sidebar: View {
                 }
             }
         }
-        if calendarOpen || book.frequentTopics.isEmpty {
-            CalendarPanel { book.select(.day($0)) }.padding(.horizontal, 6)
+        if showsCalendar {
+            CalendarPanel { book.select(.day($0)) }.id("sidebar.calendar")
         }
     }
 
@@ -224,7 +239,7 @@ struct Sidebar: View {
                 }
             }
             .padding(.horizontal, compact ? 0 : JournalStyle.Space.medium)
-            .frame(maxWidth: .infinity, minHeight: compact ? JournalStyle.compactRowHeight : JournalStyle.rowHeight)
+            .frame(maxWidth: .infinity, minHeight: navigationHeight)
             .foregroundStyle(selected ? Color.leaf : .ink)
             .background(selected ? Color.selection : .clear, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
             .contentShape(Rectangle())

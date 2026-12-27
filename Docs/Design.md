@@ -32,6 +32,22 @@
 | 面板 | `JournalSheetHeader`、`.sheetSize()` | 单页标题靠左，关闭按钮靠右，iPhone 显示系统拖动手柄。多步面板保留上一级入口。 |
 | 数量 | `JournalCount` | 圆角数字徽标使用等宽数字，选中行切换前景和背景色。 |
 
+## 日期与输入
+
+`JournalStyle.CalendarMetrics` 分开定义日期圆直径、整格行高与字号。星期和日期共用七列。数字采用等宽数字字形，居中放在圆内。圆下方间隔 2 点，再为 3 点记录标记预留固定空间。无记录时保持空位，悬停和选中只改变圆的填色。
+
+| 位置 | 圆直径 | 行高 | 数字字号 |
+| --- | --- | --- | --- |
+| Mac 侧栏 | 24 | 32 | 13 |
+| Mac 日期弹窗 | 30 | 38 | 14 |
+| iPhone | 34 | 44 | 15 |
+
+让系统按可用空间决定日期面板弹出方向。高度不足时允许滚动，当前月份由面板保存，避免从五行翻到六行时跳回本月。Mac 展开侧栏日历后会滚动到日历位置，底部的回收站和设置保持固定。
+
+设置页的外观选项用同一套颜色画出缩略图，选中时用勾和描边共同标识。参考 Jordan Hughes 的 [Appearance settings](https://dribbble.com/shots/24366677-Appearance-settings-Untitled-UI) 和 Keitoto 的 [Workedin](https://dribbble.com/shots/22132381-Workedin-Job-Board-Mobile-App-Application-Form) 的选择器与表单布局。图形使用 SwiftUI 原生绘制。
+
+单行输入框与搜索使用 `.journalField(focused:)`，最小高度为 Mac 38 点、iPhone 44 点。写作区共用 `.paperSurface(focused:radius:)`，聚焦时描边向内加粗，保持文本、选区和工具栏的位置。密钥仍由原生 SecureField 接收。
+
 ## 导航与写作
 
 - Mac 侧栏按钮固定在窗口左上方，独立于滚动正文和日期标题。收起后可直接进入常用页面，在图标上悬停查看名称，点搜索可展开并定位到搜索框。专注写作时隐藏整栏。

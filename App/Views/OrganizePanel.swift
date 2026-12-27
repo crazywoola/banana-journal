@@ -12,6 +12,8 @@ struct OrganizePanel: View {
     @State private var topic = ""
     @State private var next = ""
     @State private var issue = ""
+    private enum Field { case topic, next }
+    @FocusState private var field: Field?
 
     private var target: String {
         topic.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,8 +61,8 @@ struct OrganizePanel: View {
                         }
                         VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
                             Text("关联主题").font(.headline)
-                            TextField("例如  城市观察", text: $topic)
-                                .textFieldStyle(.roundedBorder)
+                            TextField("关联主题", text: $topic, prompt: Text("例如，城市观察").foregroundColor(.hint))
+                                .focused($field, equals: .topic).journalField(focused: field == .topic)
                             if !target.isEmpty {
                                 Text(hasTopic ? "这条记录已经关联该主题。" :
                                      validTopic ? "将在文末添加 [[\(target)]]" : "主题不能包含方括号、竖线或换行，最多 80 字。")
@@ -88,8 +90,8 @@ struct OrganizePanel: View {
                             }
                         }
                         Text("下一步").font(.headline)
-                        TextField("写下具体动作，自动生成待办", text: $next)
-                            .textFieldStyle(.roundedBorder)
+                        TextField("下一步", text: $next, prompt: Text("写下具体动作，自动生成待办").foregroundColor(.hint))
+                            .focused($field, equals: .next).journalField(focused: field == .next)
                         Text("标签和待办建议在本机生成，保存后追加到原文。")
                             .foregroundStyle(Color.quiet).font(.footnote)
                         if !issue.isEmpty { Text(issue).foregroundStyle(.orange) }

@@ -119,6 +119,25 @@ struct JournalSheetHeader: View {
     }
 }
 
+extension View {
+    /// Keep the ring inside the view so a scrolling form can't clip it.
+    func paperSurface(focused: Bool = false, radius: CGFloat = JournalStyle.Radius.row) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(Color.paper, in: shape)
+            .overlay {
+                shape.strokeBorder(focused ? Color.leaf : .hairline, lineWidth: focused ? 1.5 : 1)
+                    .allowsHitTesting(false)
+            }
+    }
+
+    func journalField(focused: Bool, trailing: CGFloat = JournalStyle.Space.medium) -> some View {
+        textFieldStyle(.plain).font(JournalStyle.TypeStyle.body).foregroundStyle(Color.ink)
+            .padding(.leading, JournalStyle.Space.medium).padding(.trailing, trailing)
+            .frame(minHeight: JournalStyle.fieldHeight)
+            .paperSurface(focused: focused)
+    }
+}
+
 struct JournalSearchField: View {
     let title: String
     @Binding var text: String
@@ -131,8 +150,6 @@ struct JournalSearchField: View {
             Image(systemName: JournalIcon.search).foregroundStyle(focused.wrappedValue ? Color.leaf : .hint)
                 .accessibilityHidden(true)
             TextField(title, text: $text, prompt: Text(verbatim: title).foregroundColor(.hint))
-                .textFieldStyle(.plain)
-                .foregroundStyle(Color.ink)
                 .focused(focused)
                 .onSubmit { focused.wrappedValue = false }
                 .accessibilityIdentifier(identifier ?? title)
@@ -149,16 +166,15 @@ struct JournalSearchField: View {
                     focused.wrappedValue = true
                 }
             } else if let hint, !focused.wrappedValue {
-                Text(verbatim: hint).font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.hint)
-                    .padding(.trailing, JournalStyle.Space.small).accessibilityHidden(true)
+                Text(verbatim: hint).font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+                    .padding(.horizontal, 5).frame(height: 21)
+                    .background(Color.panel, in: RoundedRectangle(cornerRadius: 5))
+                    .padding(.trailing, JournalStyle.Space.tight).accessibilityHidden(true)
             }
         }
-        .font(JournalStyle.TypeStyle.body)
-        .padding(.leading, JournalStyle.Space.medium).padding(.trailing, JournalStyle.Space.tight)
-        .frame(minHeight: JournalStyle.searchHeight)
-        .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
-        .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.row)
-            .strokeBorder(focused.wrappedValue ? Color.leaf : .hairline).allowsHitTesting(false))
+        .journalField(focused: focused.wrappedValue, trailing: JournalStyle.Space.tight)
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { focused.wrappedValue = true })
     }
 }
 
@@ -232,11 +248,11 @@ extension View {
         #endif
     }
 
-    func journalPopover() -> some View {
+    func journalPopover(compactHeight: PresentationAdaptation = .popover) -> some View {
         padding(JournalStyle.Space.regular)
             .foregroundStyle(Color.ink).tint(Color.leaf)
             .background(Color.paper).presentationBackground(Color.paper)
-            .presentationCompactAdaptation(.popover)
+            .presentationCompactAdaptation(horizontal: .popover, vertical: compactHeight)
     }
 
     func quietMenu() -> some View {

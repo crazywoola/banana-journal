@@ -44,6 +44,7 @@ extension Color {
     static let onHoney = adaptive(0x402F0C, 0x392A0B)
     static let sunshine = adaptive(0xCD880D, 0xFFD270)
     static let linkHover = adaptive(0x0A4630, 0xD4FFE4)
+    static let destructive = adaptive(0xB43B32, 0xFF958B)
     static let caution = adaptive(0x964919, 0xFFB58B)
     static let cautionPanel = adaptive(0xFFF0DF, 0x553D31)
     static let softShadow = Color.black.opacity(0.04)
@@ -76,6 +77,24 @@ enum JournalStyle {
         static let caption = Font.system(size: 12, weight: .medium)
         static let count = Font.system(size: 12, weight: .semibold, design: .rounded)
     }
+    struct CalendarMetrics {
+        let diameter: CGFloat
+        let rowHeight: CGFloat
+        let fontSize: CGFloat
+        static let marker: CGFloat = 3
+        static let markerGap: CGFloat = 2
+
+        #if os(macOS)
+        static let inline = Self(diameter: 24, rowHeight: 32, fontSize: 13)
+        static let popover = Self(diameter: 30, rowHeight: 38, fontSize: 14)
+        static let popoverWidth: CGFloat = 7 * 38
+        #else
+        static let inline = Self(diameter: 34, rowHeight: 44, fontSize: 15)
+        static let popover = inline
+        static let popoverWidth: CGFloat = 7 * 44
+        #endif
+    }
+
     static let topicSplit: CGFloat = 640
     static let sidebar: CGFloat = 228
     // Leave room above the rail for the Mac window controls.
@@ -96,16 +115,14 @@ enum JournalStyle {
     static let tool: CGFloat = 32
     static let actionHeight: CGFloat = 36
     static let rowHeight: CGFloat = 35
-    static let searchHeight: CGFloat = 38
-    static let daySize: CGFloat = 26
+    static let fieldHeight: CGFloat = 38
     #else
     static let gutter: CGFloat = 16
     static let windowInset: CGFloat = 4
     static let tool: CGFloat = 36
     static let actionHeight: CGFloat = 40
     static let rowHeight: CGFloat = 46
-    static let searchHeight: CGFloat = 44
-    static let daySize: CGFloat = 36
+    static let fieldHeight: CGFloat = 44
     #endif
 }
 

@@ -9,7 +9,7 @@
 
 ## 安装
 
-- **Mac**　支持 macOS 14 及以上，兼容 Apple 芯片和 Intel。[下载 1.4.0 通用安装包](https://github.com/crazywoola/banana-journal/releases/download/v1.4.0/BananaJournal-1.4.0-universal.dmg) 和 [SHA-256 校验文件](https://github.com/crazywoola/banana-journal/releases/download/v1.4.0/BananaJournal-1.4.0-universal.dmg.sha256)。在下载目录运行 `shasum -a 256 -c BananaJournal-1.4.0-universal.dmg.sha256`，确认结果为 OK。退出旧版，打开 DMG，将「蕉记」拖入「应用程序」。
+- **Mac**　支持 macOS 14 及以上，兼容 Apple 芯片和 Intel。[下载 1.4.1 通用安装包](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg) 和 [SHA-256 校验文件](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg.sha256)。在下载目录运行 `shasum -a 256 -c BananaJournal-1.4.1-universal.dmg.sha256`，确认结果为 OK。退出旧版，打开 DMG，将「蕉记」拖入「应用程序」。
 - **更新**　1.3 及以前的版本须手动安装一次。1.4 起，从「蕉记 → 检查更新…」获取 GitHub 正式版本，也可开启「自动检查更新」。自动检查默认关闭，安装需确认。
 - **iPhone**　支持 iOS 17 及以上，目前通过 Xcode 安装。下方有[模拟器及真机步骤](#从源码运行)。
 

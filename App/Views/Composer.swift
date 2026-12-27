@@ -81,7 +81,8 @@ struct Composer: View {
                         }.disabled(composing).offset(x: 5, y: -6)
                     }
                 }
-            if writing { Divider() }
+            Rectangle().fill(Color.hairline.opacity(0.8)).frame(height: 1)
+                .accessibilityHidden(true)
             HStack(spacing: 2) {
                 Button { showingMoods.toggle() } label: {
                     Group {
@@ -124,9 +125,11 @@ struct Composer: View {
         .padding(.top, writing ? 6 : 19).padding(.bottom, writing ? 9 : 14)
         #endif
         .frame(height: writing ? max(228, viewport) : nil)
-        .background(writing ? Color.clear : Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.editor))
-        .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.editor)
-            .stroke(writing ? Color.clear : (focused ? Color.leaf.opacity(0.43) : Color.hairline), lineWidth: 1))
+        .background {
+            if !writing {
+                Color.clear.paperSurface(focused: focused, radius: JournalStyle.Radius.editor)
+            }
+        }
         .shadow(color: writing ? .clear : Color.softShadow, radius: 11, y: 4)
         .sheet(item: $reference) { EntryReferenceReader(reference: $0) }
         .sheet(isPresented: $pickingReference, onDismiss: insertReference) {

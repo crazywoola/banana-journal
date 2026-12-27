@@ -208,7 +208,13 @@ struct JournalHome: View {
         let date = CalendarDay.date(key) ?? Date()
         return HStack(alignment: .center, spacing: JournalStyle.Space.small) {
             VStack(alignment: .leading, spacing: 2) {
-                Button { calendar.toggle() } label: {
+                Button {
+                    #if os(iOS)
+                    book.focusEditor = false
+                    searching = false
+                    #endif
+                    calendar.toggle()
+                } label: {
                     HStack(alignment: .center, spacing: JournalStyle.Space.small) {
                         Text(JournalDate.heading(date, year: key.prefix(4) != book.today.prefix(4)))
                             .font(JournalStyle.TypeStyle.date)
@@ -217,10 +223,13 @@ struct JournalHome: View {
                             .foregroundStyle(Color.hint).rotationEffect(.degrees(calendar ? 180 : 0))
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).help("选择日期").layoutPriority(1)
+                    .accessibilityIdentifier("calendar.open")
                     .accessibilityHint("选择日期").accessibilityAddTraits(.isHeader)
-                    .popover(isPresented: $calendar, arrowEdge: .bottom) {
+                    .popover(isPresented: $calendar) {
                         CalendarPanel(popover: true) { book.select(.day($0)); calendar = false }
-                            .frame(width: 266).journalPopover()
+                            .frame(idealWidth: JournalStyle.CalendarMetrics.popoverWidth,
+                                   maxWidth: JournalStyle.CalendarMetrics.popoverWidth)
+                            .journalPopover(compactHeight: .sheet)
                     }
                 HStack(spacing: JournalStyle.Space.small) {
                     Text(JournalDate.weekday(date))

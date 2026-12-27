@@ -7,39 +7,59 @@ struct CalendarPanel: View {
     var popover = false
     var onSelect: (String) -> Void
 
-    private var daySize: CGFloat {
-        popover ? max(JournalStyle.tool, JournalStyle.daySize) : JournalStyle.daySize
-    }
+    private typealias Metrics = JournalStyle.CalendarMetrics
+    private var metrics: Metrics { popover ? .popover : .inline }
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 3) {
-                Text(JournalDate.month(month)).font(JournalStyle.TypeStyle.action).lineLimit(1)
-                    .minimumScaleFactor(0.85).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                if popover {
-                    Button("今天") { onSelect(book.today) }.buttonStyle(.plain)
-                        .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
-                        .padding(.horizontal, JournalStyle.Space.small)
-                        .frame(height: JournalStyle.tool).journalHover().help("跳到今天")
+        Group {
+            if popover {
+                // Keep the displayed month above the layout choice. Moving between
+                // five and six weeks must not reset it when the panel changes height.
+                ViewThatFits(in: .vertical) {
+                    calendar.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { calendar }.scrollBounceBehavior(.basedOnSize)
                 }
-                calendarButton(JournalIcon.back, "上个月", -1)
-                calendarButton(JournalIcon.forward, "下个月", 1)
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 3) {
-                ForEach(Array("一二三四五六日"), id: \.self) { label in
-                    Text(String(label)).font(.system(size: 12)).foregroundStyle(Color.quiet)
-                        .frame(height: 23)
-                }
-                ForEach(Array(CalendarDay.monthGrid(containing: month).enumerated()), id: \.offset) { _, date in
-                    if let date { dayButton(date) }
-                    else { Color.clear.frame(height: daySize) }
-                }
+            } else {
+                calendar
             }
         }
         .foregroundStyle(Color.ink)
         .onAppear { alignMonth() }
         .onChange(of: book.feed) { alignMonth() }
+    }
+
+    private var calendar: some View {
+        VStack(spacing: JournalStyle.Space.small) {
+            HStack(spacing: 3) {
+                Text(JournalDate.month(month))
+                    .font(popover ? JournalStyle.TypeStyle.section : JournalStyle.TypeStyle.action)
+                    .monospacedDigit().lineLimit(1)
+                    .minimumScaleFactor(0.85).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if popover {
+                    Button { onSelect(book.today) } label: {
+                        Text("今天").font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+                            .frame(minWidth: 48, minHeight: JournalStyle.tool)
+                            .background(Color.selection, in: Capsule()).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityIdentifier("calendar.today").help("跳到今天")
+                }
+                calendarButton(JournalIcon.back, "上个月", -1)
+                calendarButton(JournalIcon.forward, "下个月", 1)
+            }
+            .padding(.leading, popover ? JournalStyle.Space.small : JournalStyle.Space.medium)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7), spacing: 0) {
+                ForEach(Array("一二三四五六日"), id: \.self) { label in
+                    Text(String(label)).font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+                        .frame(height: metrics.diameter).padding(.bottom, JournalStyle.Space.tight)
+                        .accessibilityHidden(true)
+                }
+                ForEach(Array(CalendarDay.monthGrid(containing: month).enumerated()), id: \.offset) { _, date in
+                    if let date { dayButton(date) }
+                    else { Color.clear.frame(height: metrics.rowHeight) }
+                }
+            }
+        }
     }
 
     private func alignMonth() {
@@ -52,30 +72,53 @@ struct CalendarPanel: View {
             if let start = calendar.dateInterval(of: .month, for: month)?.start,
                let next = calendar.date(byAdding: .month, value: direction, to: start) { month = next }
         }
+        .accessibilityIdentifier(direction < 0 ? "calendar.previous" : "calendar.next")
     }
 
     private func dayButton(_ date: Date) -> some View {
         let key = CalendarDay.key(date)
-        let current = key == book.today
-        let selected = book.feed.day == key
-        return Button {
-            onSelect(key)
-        } label: {
-            Text(String(CalendarDay.calendar.component(.day, from: date)))
-                .font(.system(size: 13, weight: current || selected ? .bold : .regular, design: .rounded))
-                .foregroundStyle(selected ? Color.onPine : current ? Color.onHoney : .ink)
-                .frame(width: daySize, height: daySize)
-                .background(selected ? Color.pine : current ? Color.honey : .clear, in: Circle())
-                .overlay(alignment: .bottom) {
-                    if book.days.contains(key) {
-                        Circle().fill(selected ? Color.onPine : current ? Color.onHoney : .leaf).frame(width: 3.5, height: 3.5)
-                            .offset(y: -1)
-                    }
-                }
-                .frame(maxWidth: .infinity).contentShape(Rectangle())
+        return CalendarDateButton(
+            day: CalendarDay.calendar.component(.day, from: date), metrics: metrics,
+            today: key == book.today, selected: book.feed.day == key, recorded: book.days.contains(key)
+        ) { onSelect(key) }
+        .accessibilityIdentifier("calendar.day." + key)
+        .accessibilityLabel(JournalDate.label(key, today: book.today))
+    }
+}
+
+private struct CalendarDateButton: View {
+    let day: Int
+    let metrics: JournalStyle.CalendarMetrics
+    let today, selected, recorded: Bool
+    let action: () -> Void
+    @State private var hovered = false
+
+    private var fill: Color {
+        if selected { return .pine }
+        if today { return .honey }
+        return hovered ? .selection : .clear
+    }
+
+    var body: some View {
+        Button(action: action) {
+            // The marker always owns its own space, outside the number's circle.
+            VStack(spacing: JournalStyle.CalendarMetrics.markerGap) {
+                Text(String(day))
+                    .font(.system(size: metrics.fontSize, weight: today || selected ? .semibold : .regular, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(selected ? Color.onPine : today ? Color.onHoney : .ink)
+                    .frame(maxWidth: metrics.diameter, minHeight: metrics.diameter)
+                    .background(fill, in: Circle())
+                    .padding(.horizontal, 2)
+                Circle().fill(recorded ? Color.leaf : .clear)
+                    .frame(width: JournalStyle.CalendarMetrics.marker, height: JournalStyle.CalendarMetrics.marker)
+            }
+            .frame(maxWidth: .infinity, minHeight: metrics.rowHeight)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).journalHover().accessibilityLabel(JournalDate.label(key, today: book.today))
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityValue(book.days.contains(key) ? "有记录" : "")
+        .accessibilityValue(recorded ? "有记录" : "")
     }
 }
