@@ -1,0 +1,305 @@
+import XCTest
+
+final class JournalUITests: XCTestCase {
+    @MainActor
+    func testComposeEditRelaunchAndGraph() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("This test uses a simulator-only isolated journal.")
+        #else
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 12))
+        editor.tap()
+        editor.typeText("Morning walk")
+        app.buttons["选择心情"].tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "平静")).firstMatch.tap()
+        app.buttons["save-entry"].tap()
+        XCTAssertTrue(app.staticTexts["Morning walk"].waitForExistence(timeout: 4))
+        app.buttons["行内编辑"].tap()
+        let inline = app.textViews.firstMatch
+        XCTAssertTrue(inline.waitForExistence(timeout: 4))
+        inline.typeText(" [[Garden]] #daily")
+        // Leave an edit uncommitted to check that it reopens with its original ID.
+        app.buttons["预览 Markdown"].tap()
+        app.buttons["继续编辑"].tap()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["save-edit"].waitForExistence(timeout: 6))
+        XCTAssertTrue((inline.value as? String)?.contains("Garden") == true)
+        app.buttons["save-edit"].tap()
+        XCTAssertTrue(app.buttons["行内编辑"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.state, .runningForeground)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Garden")).firstMatch.waitForExistence(timeout: 6))
+        app.buttons["搜索"].tap()
+        let search = app.textFields["搜索记录"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.typeText("garden walk")
+        XCTAssertTrue(app.buttons["行内编辑"].waitForExistence(timeout: 6))
+        search.typeText(" nowhere")
+        XCTAssertTrue(app.staticTexts["没有匹配的记录"].waitForExistence(timeout: 5))
+        app.buttons["取消"].tap()
+        app.buttons["设置与导入"].tap()
+        app.buttons["数据库与搜索"].tap()
+        let indexed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "已索引 1 条")).firstMatch
+        XCTAssertTrue(indexed.waitForExistence(timeout: 6))
+        app.buttons["重建索引"].tap()
+        XCTAssertTrue(indexed.waitForExistence(timeout: 6))
+        app.buttons["关闭"].tap()
+        app.buttons["知识图谱"].tap()
+        XCTAssertTrue(app.buttons["返回日记"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.sheets.firstMatch.exists)
+        let topic = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Garden")).firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 5))
+        topic.tap()
+        XCTAssertTrue(app.staticTexts["Garden"].waitForExistence(timeout: 5))
+        app.buttons["返回知识图谱"].tap()
+        XCTAssertTrue(app.buttons["返回日记"].waitForExistence(timeout: 6))
+        app.buttons["返回日记"].tap()
+        XCTAssertTrue(app.staticTexts["Garden"].waitForExistence(timeout: 5))
+        #endif
+    }
+
+    #if targetEnvironment(simulator)
+    #if DEBUG
+    @MainActor
+    func testWorkspaceResetRequiresConfirmationAndPersistsAcrossRelaunches() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        // The app isolates storage and preferences by run ID only in debug simulators.
+        // Keep this ID across launches without forcing the welcome screen.
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launch()
+
+        let editor = app.textViews.firstMatch
+        let save = app.buttons["save-entry"]
+        let oldNote = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Old journal")).firstMatch
+        let draft = "Unfinished thought"
+        let reset = app.buttons["workspace.reset"]
+        let confirmation = app.textFields["workspace.confirmation"]
+        let erase = app.buttons["workspace.erase"]
+        let welcome = app.buttons["先在本机使用"]
+
+        XCTAssertTrue(editor.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["写下第一条记录"].exists)
+        editor.tap()
+        editor.typeText("Old journal #garden")
+        save.tap()
+        XCTAssertTrue(oldNote.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText(draft)
+        XCTAssertEqual(editor.value as? String, draft)
+
+        app.buttons["设置与导入"].tap()
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        reset.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertTrue(erase.exists)
+        XCTAssertFalse(erase.isEnabled)
+        confirmation.tap()
+        confirmation.typeText("RESETX")
+        XCTAssertEqual(confirmation.value as? String, "RESETX")
+        XCTAssertFalse(erase.isEnabled)
+        app.buttons["返回设置"].tap()
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        app.buttons["关闭"].tap()
+
+        // Verify that cancelling left both the persisted note and the local draft intact.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(oldNote.waitForExistence(timeout: 8))
+        XCTAssertEqual(editor.value as? String, draft)
+        app.buttons["设置与导入"].tap()
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        reset.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.tap()
+        confirmation.typeText("RESET")
+        XCTAssertTrue(erase.isEnabled)
+        erase.tap()
+        XCTAssertTrue(welcome.waitForExistence(timeout: 10))
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(welcome.waitForExistence(timeout: 8))
+        welcome.tap()
+        XCTAssertTrue(editor.waitForExistence(timeout: 6))
+        XCTAssertEqual(editor.value as? String ?? "", "")
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(app.staticTexts["写下第一条记录"].exists)
+        XCTAssertFalse(oldNote.exists)
+        XCTAssertFalse(app.buttons["行内编辑"].exists)
+        app.buttons["知识图谱"].tap()
+        XCTAssertTrue(app.staticTexts["还没有主题"].waitForExistence(timeout: 6))
+        app.buttons["返回日记"].tap()
+
+        let newNote = app.staticTexts["Fresh start"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("Fresh start")
+        save.tap()
+        XCTAssertTrue(newNote.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(newNote.waitForExistence(timeout: 8))
+        XCTAssertFalse(oldNote.exists)
+        XCTAssertFalse(welcome.exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "行内编辑").count, 1)
+    }
+    #endif
+
+    @MainActor
+    func testWelcomeWritingAndPrivateInsights() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_WELCOME"] = "1"
+        app.launch()
+        XCTAssertTrue(app.buttons["先在本机使用"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Backups"].exists)
+        XCTAssertFalse(app.sheets.firstMatch.exists)
+        app.buttons["先在本机使用"].tap()
+        app.buttons["专注写作"].tap()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("Read a book #quiet")
+        app.buttons["放大字号"].tap()
+        XCTAssertEqual(editor.value as? String, "Read a book #quiet")
+        XCTAssertFalse(app.buttons["打开侧边栏"].exists)
+        app.buttons["退出专注写作"].tap()
+        XCTAssertEqual(editor.value as? String, "Read a book #quiet")
+        app.buttons["save-entry"].tap()
+        app.buttons["行内编辑"].tap()
+        XCTAssertEqual(app.buttons.matching(identifier: "专注写作").count, 1)
+        app.buttons["专注写作"].tap()
+        XCTAssertTrue(app.buttons["退出专注写作"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.textViews.firstMatch.value as? String, "Read a book #quiet")
+        app.buttons["save-edit"].tap()
+        app.buttons["整理建议"].tap()
+        app.buttons["关联洞察"].tap()
+        XCTAssertTrue(app.buttons["设置 API 密钥"].waitForExistence(timeout: 7))
+        XCTAssertFalse(app.buttons["insight.send"].exists)
+        app.buttons["设置 API 密钥"].tap()
+        let secure = app.secureTextFields.firstMatch
+        XCTAssertTrue(secure.waitForExistence(timeout: 5))
+        secure.tap()
+        secure.typeText("sk-" + UUID().uuidString)
+        app.buttons["保存密钥"].tap()
+        XCTAssertTrue(app.buttons["insight.send"].waitForExistence(timeout: 5))
+        // Never tap send. Remove this isolated fake credential before leaving.
+        app.buttons["关闭"].firstMatch.tap()
+        app.buttons["关闭"].firstMatch.tap()
+        app.buttons["设置与导入"].tap()
+        app.buttons["关联洞察"].tap()
+        app.buttons["移除密钥"].tap()
+        app.buttons["移除密钥"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["iCloud 备份"].waitForExistence(timeout: 4))
+    }
+
+    @MainActor
+    func testBulkTagTrashAndRestore() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 12))
+        editor.tap()
+        editor.typeText("Travel #island")
+        app.buttons["save-entry"].tap()
+        app.buttons["打开侧边栏"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "标签管理")).firstMatch.tap()
+        let menu = app.buttons["topic-manage-island"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["返回日记"].exists)
+        XCTAssertFalse(app.sheets.firstMatch.exists)
+        menu.tap()
+        XCTAssertTrue(app.buttons["返回标签列表"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["返回日记"].exists)
+        app.buttons["topic-open-island"].tap()
+        app.buttons["返回标签管理"].tap()
+        XCTAssertTrue(app.buttons["topic-trash"].waitForExistence(timeout: 5))
+        app.buttons["返回标签列表"].tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        app.buttons["topic-trash"].tap()
+        app.alerts.buttons["移入回收站"].tap()
+        XCTAssertTrue(app.buttons["返回日记"].waitForExistence(timeout: 6))
+        XCTAssertFalse(menu.exists)
+        app.buttons["返回日记"].tap()
+        app.buttons["打开侧边栏"].tap()
+        app.buttons["回收站"].tap()
+        XCTAssertTrue(app.buttons["恢复记录"].waitForExistence(timeout: 6))
+        app.buttons["恢复记录"].tap()
+        XCTAssertTrue(app.staticTexts["回收站是空的"].waitForExistence(timeout: 6))
+    }
+
+    @MainActor
+    func testDiscoveryKeepsDraftAndReviewsBeforeSending() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        for line in ["Read outside #library", "Reading list #library"] {
+            editor.tap()
+            editor.typeText(line)
+            app.buttons["save-entry"].tap()
+        }
+        editor.tap()
+        editor.typeText("Unsaved thought")
+        app.buttons["发现"].tap()
+        let insight = app.buttons.matching(identifier: "discovery.insights").firstMatch
+        XCTAssertTrue(insight.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.sheets.firstMatch.exists)
+        XCTAssertGreaterThanOrEqual(app.buttons.matching(identifier: "discovery.entry").count, 2)
+        app.buttons.matching(identifier: "discovery.entry").firstMatch.tap()
+        app.buttons["关闭"].firstMatch.tap()
+        insight.tap()
+        XCTAssertTrue(app.staticTexts["待发送 · 2 条"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["设置 API 密钥"].exists)
+        XCTAssertFalse(app.buttons["insight.send"].exists)
+        app.buttons["关闭"].firstMatch.tap()
+        app.buttons["返回日记"].tap()
+        XCTAssertTrue(editor.waitForExistence(timeout: 6))
+        XCTAssertEqual(editor.value as? String, "Unsaved thought")
+    }
+
+    @MainActor
+    func testOrganizeAndCompleteTask() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 12))
+        editor.tap()
+        editor.typeText("Book notes")
+        app.buttons["save-entry"].tap()
+        app.buttons["整理建议"].tap()
+        let topic = app.textFields.firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 5))
+        topic.tap()
+        topic.typeText("Books")
+        let next = app.textFields.element(boundBy: 1)
+        next.tap()
+        next.typeText("Finish chapter")
+        app.buttons["保存"].tap()
+        XCTAssertTrue(app.buttons["标为完成"].waitForExistence(timeout: 5))
+        app.buttons["标为完成"].tap()
+        XCTAssertTrue(app.buttons["标为未完成"].waitForExistence(timeout: 5))
+        app.buttons["打开侧边栏"].tap()
+        app.buttons["一周回顾"].tap()
+        XCTAssertTrue(app.buttons["写一篇周记"].waitForExistence(timeout: 6))
+        app.buttons["写一篇周记"].tap()
+        XCTAssertTrue(app.buttons["save-entry"].waitForExistence(timeout: 5))
+        XCTAssertTrue((editor.value as? String)?.contains("[[Books]]") == true)
+    }
+    #endif
+}

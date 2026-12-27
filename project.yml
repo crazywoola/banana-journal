@@ -1,0 +1,78 @@
+name: BananaJournal
+options:
+  developmentLanguage: zh-Hans
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+packages:
+  JournalCore:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: 蕉记
+    PRODUCT_NAME: BananaJournal
+    PRODUCT_BUNDLE_IDENTIFIER: com.crazywoola.BananaJournal
+    CURRENT_PROJECT_VERSION: 4
+    MARKETING_VERSION: "1.3.0"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+    SWIFT_EMIT_LOC_STRINGS: YES
+    SWIFT_STRICT_CONCURRENCY: targeted
+targetTemplates:
+  App:
+    type: application
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    sources:
+      - path: App
+    dependencies:
+      - package: JournalCore
+        product: JournalCore
+    scheme:
+      gatherCoverageData: false
+targets:
+  BananaJournalMac:
+    templates: [App]
+    platform: macOS
+    settings:
+      base:
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_ENTITLEMENTS: Config/Mac.entitlements
+        CODE_SIGN_IDENTITY: "-"
+      configs:
+        Release:
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+          OTHER_CODE_SIGN_FLAGS: "--options runtime"
+  BananaJournalIOS:
+    scheme:
+      testTargets: [JournalUITests]
+    templates: [App]
+    platform: iOS
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_FILE: Config/iOS.plist
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+  JournalUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - Tests/iOSUI
+    dependencies:
+      - target: BananaJournalIOS
+    settings:
+      base:
+        TEST_TARGET_NAME: BananaJournalIOS
+        PRODUCT_NAME: JournalUITests
+        PRODUCT_BUNDLE_IDENTIFIER: com.crazywoola.BananaJournal.UITests

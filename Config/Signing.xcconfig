@@ -1,0 +1,2 @@
+// Team selection is local to each checkout. See CONTRIBUTING.md.
+#include? "Signing.local.xcconfig"

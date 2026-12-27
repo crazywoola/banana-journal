@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check tracked files for sensitive data
+        run: python3 Scripts/check-secrets.py --all
+      - name: Test credential checks with synthetic data
+        run: python3 Scripts/test-secrets.py
+      - name: Test native macOS editor
+        run: Scripts/test-editor.sh
+      - name: Test workspace reset and restart
+        run: Scripts/test-workspace.sh
+      - name: Test JournalCore
+        run: swift test
+      - name: Build macOS
+        run: >
+          xcodebuild -quiet -project BananaJournal.xcodeproj
+          -scheme BananaJournalMac -destination 'platform=macOS'
+          CODE_SIGNING_ALLOWED=NO build
+      - name: Build iOS app and UI tests
+        run: >
+          xcodebuild -quiet -project BananaJournal.xcodeproj
+          -scheme BananaJournalIOS -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build-for-testing

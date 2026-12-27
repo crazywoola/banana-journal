@@ -1,0 +1,225 @@
+import Foundation
+
+public struct FolderSyncResult: Sendable {
+    /// Persist even after a first upload. The returned history distinguishes concurrent edits.
+    public let entries: [JournalEntry]
+    public let uploaded: Int
+    public let downloaded: Int
+    public let conflicts: Int
+}
+
+enum FolderSyncError: LocalizedError {
+    case unsafePath, invalidSnapshot, pendingDownload, providerConflict, changed
+    case editedBackup(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .unsafePath: "同步位置无效或包含链接。请选择一个普通文件夹。"
+        case .invalidSnapshot: "同步文件内容不完整，已保留原文件。"
+        case .pendingDownload: "正在从 iCloud 下载日记，请稍后再试。"
+        case .providerConflict: "云盘中有未解决的文件冲突，请保留所有版本并在云盘中解决冲突。"
+        case .changed: "同步时文件发生变化，请稍后再试。"
+        case let .editedBackup(day): "云盘中的 \(day).md 备份已被其他编辑器修改，未覆盖原文件。请将该文件移出备份目录后再同步。"
+        }
+    }
+}
+
+/// Each installation only publishes its own snapshot. Two devices can write while
+/// offline without racing over a shared filename. No peer files are ever removed.
+public enum FolderSync {
+    private static let legacyDirectoryName = "BananaJournal Sync"
+    private static let installation: UUID = {
+        let key = "journal.folderSync.replicaID"
+        let preferences = UserDefaults.standard
+        if let id = preferences.string(forKey: key).flatMap(UUID.init(uuidString:)) { return id }
+        let id = UUID()
+        preferences.set(id.uuidString, forKey: key)
+        return id
+    }()
+
+    /// Call serially off the main thread while holding security-scoped folder access.
+    public static func exchange(_ local: [JournalEntry], in folder: URL) throws -> FolderSyncResult {
+        try exchange(local, in: folder, replica: installation)
+    }
+
+    /// Replay edits made while exchange was running before committing its result.
+    /// Transfer counts refer to the completed exchange. Publish pending edits next time.
+    public static func reconcile(_ result: FolderSyncResult, base: [JournalEntry],
+                                 current: [JournalEntry]) throws -> FolderSyncResult {
+        guard base != current else { return result }
+        try JournalDisk.validate(current)
+        let previous = Dictionary(grouping: base, by: \.id)
+        let pending = current.compactMap { entry -> JournalEntry? in
+            guard let prior = previous[entry.id]?.first else { return entry }
+            guard prior != entry else { return nil }
+            // A first upload can finish after this local edit. Its predecessor
+            // is then known even though the UI did not yet receive syncHistory.
+            var edit = entry
+            edit.syncHistory = (prior.syncHistory ?? []) + [FolderMerge.fingerprint(prior)]
+            return edit
+        }
+        guard !pending.isEmpty else { return result }
+        let changed = Set(pending.map(\.id))
+        let incoming = result.entries.filter { changed.contains($0.id) }
+        let replay = try FolderMerge.combine(local: pending, remote: incoming)
+        let untouched = result.entries.filter { !changed.contains($0.id) }
+        let existing = Set(untouched.map(\.id))
+        let additions = replay.entries.filter { !existing.contains($0.id) }
+        let entries = (untouched + additions).sorted(by: JournalEntry.newestFirst)
+        return FolderSyncResult(entries: entries, uploaded: result.uploaded, downloaded: result.downloaded,
+                                conflicts: result.conflicts + additions.count - changed.count)
+    }
+
+    static func exchange(_ local: [JournalEntry], in folder: URL, replica: UUID) throws -> FolderSyncResult {
+        try JournalDisk.validate(local)
+        try checkDirectory(folder)
+        let directory = try subdirectory("Database", in: folder)
+        let pages = try subdirectory(replica.uuidString, in: subdirectory("Journals", in: folder))
+        let archives = try subdirectory(replica.uuidString, in: subdirectory("Backups", in: folder))
+        var files = try contents(directory).map { (file: $0, legacy: false) }
+        let legacy = folder.lastPathComponent == legacyDirectoryName
+            ? folder : folder.appendingPathComponent(legacyDirectoryName, isDirectory: true)
+        if FileManager.default.fileExists(atPath: legacy.path) {
+            files += try contents(legacy).map { (file: $0, legacy: true) }
+        }
+
+        let target = directory.appendingPathComponent("journal-\(replica.uuidString).sqlite")
+        var remote = [JournalEntry]()
+        var previous: Data?
+        var ownEntries: [JournalEntry]?
+        var hasOwnLegacySnapshot = false
+        var waiting = false
+        for (file, isLegacy) in files {
+            let name = file.lastPathComponent
+            // Some providers expose an evicted file as .<original name>.icloud.
+            if name.hasPrefix("."), name.hasSuffix(".icloud"),
+               snapshotID(String(name.dropFirst().dropLast(7))) != nil {
+                try checkFile(file)
+                try FileManager.default.startDownloadingUbiquitousItem(at: file)
+                waiting = true
+                continue
+            }
+            guard let id = snapshotID(name) else { continue }
+            try checkFile(file)
+            if try needsDownload(file) {
+                try FileManager.default.startDownloadingUbiquitousItem(at: file)
+                waiting = true
+                continue
+            }
+            let bytes = try coordinated(file) { url in
+                try checkDirectory(file.deletingLastPathComponent())
+                try checkFile(url)
+                return try Data(contentsOf: url)
+            }
+            let decoded: [JournalEntry]
+            do { decoded = try JournalDatabase.decode(bytes) }
+            catch let error as JournalError { throw error }
+            catch { throw FolderSyncError.invalidSnapshot }
+            remote += decoded
+            if !isLegacy && name == target.lastPathComponent {
+                previous = bytes
+                ownEntries = decoded
+            } else if id == replica { hasOwnLegacySnapshot = true }
+        }
+        guard !waiting else { throw FolderSyncError.pendingDownload }
+
+        let result = try FolderMerge.combine(local: local, remote: remote)
+        // A download also changes this device's backup, even when no new entry
+        // needs to be announced to peers. Only SQLite participates in merging.
+        guard !result.entries.isEmpty || ownEntries != nil || hasOwnLegacySnapshot else { return result }
+        let data = try ownEntries == result.entries ? nil : JournalDatabase.encode(result.entries)
+        try backupPages(result.entries, previous: ownEntries ?? [], in: pages) {
+            guard let data else { return }
+            if let previous { try archive(previous, in: archives) }
+            try coordinated(target, writing: true) { url in
+                try checkDirectory(directory)
+                // A provider update may have arrived since enumeration.
+                if let previous {
+                    try checkFile(url)
+                    guard try !needsDownload(url), try Data(contentsOf: url) == previous else {
+                        throw FolderSyncError.changed
+                    }
+                } else if try JournalMarkdownFiles.exists(url) {
+                    throw FolderSyncError.changed
+                }
+                try data.write(to: url, options: .atomic)
+            }
+        }
+        return result
+    }
+
+    static func contents(_ directory: URL) throws -> [URL] {
+        try checkDirectory(directory)
+        return try coordinated(directory, metadataOnly: true) { url in
+            try checkDirectory(url)
+            return try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
+        }
+    }
+
+    static func subdirectory(_ name: String, in parent: URL) throws -> URL {
+        let directory = parent.appendingPathComponent(name, isDirectory: true)
+        if !FileManager.default.fileExists(atPath: directory.path) {
+            try coordinated(directory, writing: true) { url in
+                try checkDirectory(parent)
+                if !FileManager.default.fileExists(atPath: url.path) {
+                    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false,
+                                                            attributes: [.posixPermissions: 0o700])
+                }
+            }
+        }
+        try checkDirectory(directory)
+        return directory
+    }
+
+    private static func snapshotID(_ name: String) -> UUID? {
+        guard name.hasPrefix("journal-"), let dot = name.lastIndex(of: "."),
+              name[dot...] == ".sqlite" || name[dot...] == ".json" else { return nil }
+        return UUID(uuidString: String(name[..<dot].dropFirst("journal-".count)))
+    }
+
+    static func needsDownload(_ url: URL) throws -> Bool {
+        let values = try url.resourceValues(forKeys: [
+            .ubiquitousItemDownloadingStatusKey, .ubiquitousItemHasUnresolvedConflictsKey
+        ])
+        guard values.ubiquitousItemHasUnresolvedConflicts != true else { throw FolderSyncError.providerConflict }
+        return values.ubiquitousItemDownloadingStatus == .notDownloaded
+    }
+
+    static func checkDirectory(_ url: URL) throws {
+        guard url.isFileURL,
+              try FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType == .typeDirectory
+        else { throw FolderSyncError.unsafePath }
+    }
+
+    static func checkFile(_ url: URL) throws {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+              (attributes[.referenceCount] as? Int ?? 1) == 1 else { throw FolderSyncError.unsafePath }
+    }
+
+    static func coordinated<T>(_ url: URL, writing: Bool = false, metadataOnly: Bool = false, deleting: Bool = false,
+                               _ action: (URL) throws -> T) throws -> T {
+        let coordinator = NSFileCoordinator()
+        var coordinationError: NSError?
+        var result: Result<T, Error>?
+        func access(_ resolved: URL) {
+            result = Result {
+                guard resolved.standardizedFileURL.path == url.standardizedFileURL.path else {
+                    throw FolderSyncError.changed
+                }
+                return try action(resolved)
+            }
+        }
+        if writing || deleting {
+            coordinator.coordinate(writingItemAt: url, options: deleting ? .forDeleting : [],
+                                   error: &coordinationError, byAccessor: access)
+        } else {
+            coordinator.coordinate(readingItemAt: url,
+                                   options: metadataOnly ? .immediatelyAvailableMetadataOnly : [],
+                                   error: &coordinationError, byAccessor: access)
+        }
+        if let error = coordinationError { throw error }
+        guard let result else { throw FolderSyncError.changed }
+        return try result.get()
+    }
+}

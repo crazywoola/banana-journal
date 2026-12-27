@@ -1,0 +1,644 @@
+import SwiftUI
+import JournalCore
+
+enum JournalPage: String {
+    case journal = "日记", topics = "标签管理", graph = "知识图谱", discovery = "发现"
+}
+
+enum Feed: Equatable {
+    case all, starred, unfiled, tasks, trash, day(String), topic(String)
+
+    var title: String {
+        switch self {
+        case .all: "全部记录"
+        case .starred: "星标记录"
+        case .unfiled: "待整理"
+        case .tasks: "待办事项"
+        case .trash: "回收站"
+        case .day: "当日记录"
+        case let .topic(name): name
+        }
+    }
+
+    var day: String? {
+        if case .day(let key) = self { return key }
+        return nil
+    }
+}
+
+@Observable @MainActor
+final class Notebook {
+    private let disk: JournalDisk
+    private let search: SearchLibrary
+    @ObservationIgnored private var revision = 0
+    @ObservationIgnored private var queryTask: Task<Void, Never>?
+    private(set) var indexing = false
+    private(set) var indexIssue = false
+    private(set) var searching = false
+    private var matches = Set<UUID>()
+    var journalFolder: URL { disk.markdownDirectory }
+    private(set) var unfiled = Set<UUID>()
+    private(set) var tasks = Set<UUID>()
+    var showWeek = false
+    private(set) var entries: [JournalEntry] = []
+    private(set) var days = Set<String>()
+    private(set) var topics = [String: Int]()
+    private struct References: Sendable {
+        let tags: Set<String>
+        let all: Set<String>
+
+        init(_ entry: JournalEntry) {
+            tags = Set(entry.tags)
+            all = tags.union(entry.topics)
+        }
+    }
+
+    private var topicsByEntry = [UUID: References]()
+    private(set) var taggedNames = Set<String>()
+    private(set) var readOnly = false
+    var problem: String?
+    var message: String?
+    private(set) var libraryRevision = 0
+    private(set) var activePage = JournalPage.journal
+    private(set) var topicOrigin: JournalPage?
+    var canNavigate: Bool {
+        editing == nil && !writing && !composingText && !showSetup && !showWeek &&
+        !savingBatch && !importing && !showSettings
+    }
+
+    // Moving between workspaces keeps the current feed, filters and draft intact.
+    func openPage(_ page: JournalPage) {
+        guard canNavigate else { return }
+        focusEditor = false
+        showSearch = false
+        showSidebar = false
+        activePage = page
+    }
+
+    var feed = Feed.all
+    var query = "" {
+        didSet { if oldValue != query { runSearch() } }
+    }
+    var moodFilter: String?
+    var newestFirst = true
+    private(set) var editing: UUID?
+    var focusEditor = false
+    var writing = false
+    var composingText = false
+    var canFocusWrite: Bool {
+        !readOnly && !composingText && !showSettings && !showWeek && activePage == .journal &&
+        !showSidebar && !showSetup && !importing && feed != .trash
+    }
+
+    func toggleWriting() {
+        guard canFocusWrite else { return }
+        showSearch = false
+        writing.toggle()
+        if editing == nil { focusEditor = true }
+        flushDraft()
+    }
+    var showSettings = false
+    var showSetup = false
+    private(set) var hasLegacyFolder = false
+    private(set) var savingBatch = false
+    private(set) var frequentTopics: [String] = []
+    private static let setupKey = "preparedLibrary.v1"
+    private static let tagVersionKey = "tagSyntax.v2"
+    private(set) var workspaceID = UUID()
+    private(set) var resettingWorkspace = false
+    func finishSetup() {
+        do {
+            try disk.allowWorkspaceConnection()
+            prefs.set(true, forKey: Self.setupKey)
+            showSetup = false
+        } catch { problem = "无法完成初始化，请检查日记目录的访问权限。" }
+    }
+    var showSearch = false
+    var activated = false
+    var showSidebar = false
+    var sidebarHidden = false
+    var jump = 0
+    var today = CalendarDay.key(Date())
+    private let drafts = DispatchQueue(label: "journal.drafts", qos: .utility)
+    @ObservationIgnored private var pendingDraft: DispatchWorkItem?
+    @ObservationIgnored private var draftWritable = true
+    var draft = JournalDraft() {
+        didSet {
+            guard draftWritable, !readOnly, !resettingWorkspace, oldValue != draft else { return }
+            pendingDraft?.cancel()
+            let work = DispatchWorkItem { [disk, draft, weak self] in
+                do { try disk.saveDraft(draft) }
+                catch { Task { @MainActor in self?.problem = "草稿未能保存，请检查可用空间。" } }
+            }
+            pendingDraft = work
+            drafts.asyncAfter(deadline: .now() + 0.15, execute: work)
+        }
+    }
+
+    private(set) var mode: SyncMode = .local
+    private(set) var syncing = false
+    private(set) var lastSync: Date?
+    private(set) var syncIssue: String?
+    var importing = false
+    private var syncAgain = false
+    private var syncTask: Task<Void, Never>?
+    private let prefs: UserDefaults
+    private static let syncModeKey = "sync.mode"
+    private static let bookmarkKey = "sync.folder"
+    private static let childKey = "sync.createdSubfolder"
+    private static let syncDateKey = "sync.date"
+
+    init(directory: URL? = nil, preferences: UserDefaults = .standard) {
+        var root = directory ?? URL.applicationSupportDirectory.appendingPathComponent("BananaJournal", isDirectory: true)
+        var settings = preferences
+        #if os(iOS)
+        var markdown: URL? = directory == nil ? URL.documentsDirectory.appendingPathComponent("Journals", isDirectory: true) : nil
+        #endif
+        #if DEBUG && targetEnvironment(simulator)
+        if let run = ProcessInfo.processInfo.environment["JOURNAL_TEST_RUN"].flatMap(UUID.init) {
+            root = URL.temporaryDirectory.appendingPathComponent(run.uuidString)
+            // Each run has its own preferences as well as its own files. A relaunch
+            // of the same run must exercise the real persisted setup/reset state.
+            settings = UserDefaults(suiteName: "journal.tests." + run.uuidString)!
+            if settings.object(forKey: Self.setupKey) == nil {
+                settings.set(ProcessInfo.processInfo.environment["JOURNAL_TEST_WELCOME"] != "1",
+                             forKey: Self.setupKey)
+            }
+            markdown = nil
+        }
+        #endif
+        prefs = settings
+        #if os(iOS)
+        disk = JournalDisk(directory: root, markdownDirectory: markdown)
+        #else
+        disk = JournalDisk(directory: root)
+        #endif
+        search = SearchLibrary(directory: root)
+        // If the process exited before preferences were flushed, the on-disk
+        // marker still bars the previous iCloud bookmark from repopulating the library.
+        if disk.isDetached { Self.forgetWorkspace(in: prefs) }
+        let savedMode = prefs.string(forKey: Self.syncModeKey)
+        // Legacy bookmarks may refer to a generic drive. Let the owner opt
+        // in to the new readable Markdown backup before the first write.
+        hasLegacyFolder = savedMode == "云盘文件夹" && prefs.data(forKey: Self.bookmarkKey) != nil
+        mode = savedMode.flatMap(SyncMode.init) ?? .local
+        if mode == .folder { lastSync = prefs.object(forKey: Self.syncDateKey) as? Date }
+        showSetup = mode == .local && !prefs.bool(forKey: Self.setupKey)
+        if mode == .folder { prefs.set(true, forKey: Self.setupKey) }
+        do { index(try disk.load()) }
+        catch {
+            readOnly = true
+            showSetup = false
+            problem = "无法读取本地日记。已暂停写入和同步，原文件未被覆盖。\n\(error.localizedDescription)"
+            return
+        }
+        do {
+            var saved = try disk.loadDraft()
+            // A crash between saving a new entry and clearing its draft must not duplicate it.
+            if entries.contains(where: { $0.id == saved.id }) { saved = JournalDraft() }
+            if let edit = saved.edit {
+                if let original = entries.first(where: { $0.id == edit.id && $0.deletedAt == nil }),
+                   original.text != edit.text || original.mood != edit.mood {
+                    feed = .day(original.day)
+                    editing = edit.id
+                    message = "已恢复上次未保存的修改"
+                } else {
+                    saved.edit = nil
+                }
+            }
+            draft = saved
+        } catch {
+            do {
+                try disk.preserveBrokenDraft()
+                problem = "草稿无法读取，已保留损坏的草稿文件。已保存的日记不受影响。"
+            } catch {
+                draftWritable = false
+                problem = "草稿文件暂时无法访问，请手动保存记录。本次不会覆盖旧草稿。"
+            }
+        }
+    }
+
+    func flushDraft() {
+        guard let pendingDraft, draftWritable, !readOnly, !resettingWorkspace else { return }
+        pendingDraft.cancel()
+        let snapshot = draft
+        do {
+            try drafts.sync { try disk.saveDraft(snapshot) }
+            self.pendingDraft = nil
+        }
+        catch { problem = "草稿未能保存，请检查可用空间。" }
+    }
+
+    func startEditing(_ entry: JournalEntry) {
+        guard editing == nil, entry.deletedAt == nil else { return }
+        focusEditor = false
+        draft.edit = entry
+        editing = entry.id
+    }
+
+    func finishEditing() {
+        writing = false
+        draft.edit = nil
+        editing = nil
+        flushDraft()
+    }
+
+    private struct Catalog: Sendable {
+        let entries: [JournalEntry]
+        var days = Set<String>()
+        var tasks = Set<UUID>()
+        var unfiled = Set<UUID>()
+        var lookup = [UUID: References]()
+        var taggedNames = Set<String>()
+        var topics = [String: Int]()
+        var frequent = [String]()
+
+        init(_ values: [JournalEntry], previous: [UUID: String] = [:],
+             linksByID: [UUID: References] = [:], open: Set<UUID> = []) {
+            entries = values.sorted(by: JournalEntry.newestFirst)
+            for entry in entries where entry.deletedAt == nil {
+                days.insert(entry.day)
+                let links: References
+                if let cached = linksByID[entry.id], previous[entry.id] == entry.text {
+                    links = cached
+                    if open.contains(entry.id) { tasks.insert(entry.id) }
+                } else {
+                    links = References(entry)
+                    if entry.hasOpenTasks { tasks.insert(entry.id) }
+                }
+                if links.all.isEmpty { unfiled.insert(entry.id) }
+                taggedNames.formUnion(links.tags)
+                lookup[entry.id] = links
+                for name in links.all { topics[name, default: 0] += 1 }
+            }
+            frequent = topics.sorted { a, b in
+                a.value == b.value ? a.key < b.key : a.value > b.value
+            }.prefix(5).map(\.key)
+        }
+    }
+
+    private func index(_ values: [JournalEntry]) {
+        let previous = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.text) })
+        install(Catalog(values, previous: previous, linksByID: topicsByEntry, open: tasks))
+    }
+
+    private func install(_ catalog: Catalog, rebuild: Bool = false) {
+        libraryRevision += 1
+        entries = catalog.entries
+        tasks = catalog.tasks
+        days = catalog.days
+        unfiled = catalog.unfiled
+        topicsByEntry = catalog.lookup
+        taggedNames = catalog.taggedNames
+        topics = catalog.topics
+        frequentTopics = catalog.frequent
+        let upgrade = !prefs.bool(forKey: Self.tagVersionKey)
+        updateIndex(force: rebuild || upgrade)
+    }
+
+    func rebuildIndex() async throws {
+        guard !readOnly, !syncing, !importing, !savingBatch, editing == nil else {
+            throw TagLibrary.ChangeError.stale
+        }
+        savingBatch = true
+        defer { savingBatch = false }
+        let catalog = try await Task.detached(priority: .userInitiated) { [disk] in
+            try Catalog(disk.load())
+        }.value
+        install(catalog, rebuild: true)
+    }
+
+    private func updateIndex(force: Bool = false) {
+        revision += 1
+        let version = revision
+        indexing = true
+        Task { [entries] in
+            do {
+                try await search.update(entries, revision: version, force: force)
+                guard version == revision else { return }
+                indexIssue = false
+                prefs.set(true, forKey: Self.tagVersionKey)
+            } catch {
+                guard version == revision else { return }
+                indexIssue = true
+            }
+            indexing = false
+            runSearch()
+        }
+    }
+
+    private func runSearch() {
+        queryTask?.cancel()
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { searching = false; matches = []; return }
+        searching = true
+        queryTask = Task { [entries, revision] in
+            do { try await Task.sleep(for: .milliseconds(85)) } catch { return }
+            let found = await search.results(for: term, revision: revision, entries: entries)
+            guard !Task.isCancelled else { return }
+            matches = found
+            searching = false
+        }
+    }
+
+    var visible: [JournalEntry] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = entries.filter { entry in
+            guard (entry.deletedAt != nil) == (feed == .trash) else { return false }
+            if let moodFilter, moodFilter != entry.mood { return false }
+            switch feed {
+            case .starred: if !entry.isStarred { return false }
+            case .unfiled: if !unfiled.contains(entry.id) { return false }
+            case .tasks: if !tasks.contains(entry.id) { return false }
+            case .day(let key): if key != entry.day { return false }
+            case .topic(let name): if topicsByEntry[entry.id]?.all.contains(name) != true { return false }
+            default: break
+            }
+            return term.isEmpty || matches.contains(entry.id)
+        }
+        return newestFirst ? filtered : filtered.reversed()
+    }
+
+    func select(_ next: Feed) {
+        guard editing == nil else { message = "请先保存或取消正在编辑的记录"; return }
+        if case .topic = next {
+            if activePage != .journal { topicOrigin = activePage }
+        } else {
+            topicOrigin = nil
+        }
+        activePage = .journal
+        feed = next
+        query = ""
+        moodFilter = nil
+        showWeek = false
+        showSidebar = false
+        showSearch = false
+        jump += 1
+    }
+
+    func compose() {
+        guard editing == nil else { return }
+        select(.all)
+        focusEditor = true
+    }
+
+    @discardableResult
+    func commit(_ values: [JournalEntry], publish: Bool = true) -> Bool {
+        guard !readOnly, !savingBatch else { return false }
+        do {
+            try disk.save(values)
+            index(values)
+            if publish { scheduleSync() }
+            return true
+        } catch {
+            problem = "记录未能保存。\(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func quickPost(text: String, mood: String?) -> Bool {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !importing, !readOnly, editing == nil else { return false }
+        let now = Date()
+        return commit([JournalEntry(day: CalendarDay.key(now), createdAt: now, modifiedAt: now,
+                                    text: text, mood: mood)] + entries)
+    }
+
+    @discardableResult
+    func refreshFiles() -> Bool {
+        guard !syncing, !importing, !savingBatch, editing == nil, !readOnly else { return false }
+        do {
+            let current = try disk.load().sorted(by: JournalEntry.newestFirst)
+            if entries != current { index(current) }
+            return true
+        } catch {
+            problem = "外部日记文件暂时无法读取。\(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func post() {
+        guard editing == nil, !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let date = Date()
+        let target = draft.day ?? feed.day ?? CalendarDay.key(date)
+        let entry = JournalEntry(id: draft.id, day: target, createdAt: date, modifiedAt: date,
+                                 text: draft.text, mood: draft.mood)
+        guard commit([entry] + entries) else { return }
+        writing = false
+        draft = JournalDraft()
+        flushDraft()
+        newestFirst = true
+        select(target == CalendarDay.key(date) ? .all : .day(target))
+        #if os(iOS)
+        focusEditor = false
+        #endif
+    }
+
+    @discardableResult
+    func change(_ id: UUID, _ edit: (inout JournalEntry) -> Void) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return false }
+        var copy = entries
+        edit(&copy[index])
+        copy[index].modifiedAt = Date()
+        return commit(copy)
+    }
+
+    /// Keep bulk imports and tag changes out of the editing thread. The disk
+    /// transaction verifies external Markdown changes before it writes any page.
+    func applyBatch(_ values: [JournalEntry], replacing base: [JournalEntry],
+                    progress: JournalProgress? = nil, rebuild: Bool = true) async throws {
+        guard !readOnly, !savingBatch, !syncing, editing == nil, base == entries else {
+            throw TagLibrary.ChangeError.stale
+        }
+        savingBatch = true
+        defer { savingBatch = false }
+        let catalog = try await Task.detached(priority: .userInitiated) { [disk] in
+            try disk.save(values, progress: progress)
+            return Catalog(values)
+        }.value
+        install(catalog, rebuild: rebuild)
+        scheduleSync()
+    }
+
+    func merge(_ items: [JournalEntry], progress: JournalProgress?) async throws {
+        let ids = Set(items.map(\.id))
+        try await applyBatch(entries.filter { !ids.contains($0.id) } + items, replacing: entries,
+                             progress: progress, rebuild: false)
+        select(.all)
+    }
+
+    var canResetWorkspace: Bool {
+        !resettingWorkspace && !savingBatch && !syncing && !importing &&
+        !writing && !composingText && editing == nil
+    }
+
+    private static func forgetWorkspace(in preferences: UserDefaults) {
+        // Retain unrelated preferences, the installation's replica ID and Keychain items.
+        for key in [syncModeKey, bookmarkKey, childKey, syncDateKey, tagVersionKey,
+                    "appearance", "writingSize", "writingSerif", "showMenuExtra",
+                    "calendarOpen", "topicsOpen"] {
+            preferences.removeObject(forKey: key)
+        }
+        preferences.set(false, forKey: setupKey)
+    }
+
+    func resetWorkspace() async throws {
+        guard canResetWorkspace else { throw TagLibrary.ChangeError.stale }
+        resettingWorkspace = true
+        savingBatch = true
+        defer {
+            resettingWorkspace = false
+            savingBatch = false
+            // On a rejected reset the old feed may still be on screen, even
+            // when the disk is read-only and reindexing cannot resume it.
+            if searching { runSearch() }
+        }
+
+        syncTask?.cancel()
+        syncTask = nil
+        syncAgain = false
+        queryTask?.cancel()
+        pendingDraft?.cancel()
+        pendingDraft = nil
+        // A cancelled work item might already be writing. Drain the queue before
+        // handing the files to the reset transaction and invalidate old index tasks.
+        await withCheckedContinuation { continuation in
+            drafts.async { continuation.resume() }
+        }
+        revision += 1
+        await search.close(through: revision)
+        indexing = false
+        let wasDetached = disk.isDetached
+        do {
+            try await Task.detached(priority: .userInitiated) { [disk] in
+                try disk.detachWorkspace()
+                try disk.resetWorkspace()
+            }.value
+        } catch WorkspaceResetError.recoveryPending {
+            readOnly = true
+            disconnect()
+            throw WorkspaceResetError.recoveryPending
+        } catch {
+            if !wasDetached {
+                do { try disk.allowWorkspaceConnection() }
+                catch { disconnect() }
+            }
+            // Resume only if the original documents are still intact.
+            if !readOnly {
+                do {
+                    let restored = try disk.load()
+                    index(restored)
+                    if draftWritable { try disk.saveDraft(draft) }
+                } catch {
+                    readOnly = true
+                    disconnect()
+                }
+            }
+            throw error
+        }
+
+        Self.forgetWorkspace(in: prefs)
+        mode = .local
+        hasLegacyFolder = false
+        lastSync = nil
+        syncIssue = nil
+        readOnly = false
+        draftWritable = true
+        draft = JournalDraft()
+        focusEditor = false
+        sidebarHidden = false
+        newestFirst = true
+        message = nil
+        problem = nil
+        indexIssue = false
+        select(.all)
+        install(Catalog([]), rebuild: true)
+        showSettings = false
+        showSetup = true
+        workspaceID = UUID()
+    }
+
+    func useFolder(_ url: URL, create: Bool) throws {
+        let data = try SyncAccess.access(url) {
+            let data = try SyncAccess.bookmark(url)
+            if create { _ = try SyncAccess.createLibrary(in: url) }
+            return data
+        }
+        try disk.allowWorkspaceConnection()
+        prefs.set(data, forKey: Self.bookmarkKey)
+        prefs.set(create, forKey: Self.childKey)
+        setMode(.folder)
+    }
+
+    func reuseFolder() throws {
+        guard hasLegacyFolder, let previous = prefs.data(forKey: Self.bookmarkKey)
+        else { throw SyncAccess.LocationError.outsideDrive }
+        let validated = try SyncAccess.validatedBookmark(previous)
+        prefs.set(validated, forKey: Self.bookmarkKey)
+        prefs.removeObject(forKey: Self.childKey)
+        setMode(.folder)
+    }
+
+    func disconnect() {
+        prefs.removeObject(forKey: Self.bookmarkKey)
+        prefs.removeObject(forKey: Self.childKey)
+        setMode(.local)
+    }
+
+    private func setMode(_ newMode: SyncMode) {
+        mode = newMode
+        hasLegacyFolder = false
+        prefs.set(mode.rawValue, forKey: Self.syncModeKey)
+        prefs.removeObject(forKey: Self.syncDateKey)
+        syncIssue = nil
+        lastSync = nil
+        sync()
+    }
+
+    private func scheduleSync() {
+        guard mode != .local else { return }
+        syncTask?.cancel()
+        syncTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+            self?.sync()
+        }
+    }
+
+    func sync() {
+        guard !readOnly, mode != .local, !importing, !savingBatch, editing == nil else { return }
+        guard !syncing else { syncAgain = true; return }
+        let base = entries
+        let bookmark = prefs.data(forKey: Self.bookmarkKey)
+        let useChild = prefs.bool(forKey: Self.childKey)
+        syncing = true
+        Task {
+            defer {
+                syncing = false
+                if syncAgain {
+                    syncAgain = false
+                    scheduleSync()
+                }
+            }
+            do {
+                let (result, refreshed) = try await Task.detached(priority: .utility) { () -> (FolderSyncResult, Data?) in
+                    guard let bookmark else { throw CocoaError(.fileReadNoPermission) }
+                    return try SyncAccess.exchange(base, bookmark: bookmark, useChild: useChild)
+                }.value
+                if let refreshed { prefs.set(refreshed, forKey: Self.bookmarkKey) }
+                // Don't move an item under the insertion point while the user is typing.
+                while editing != nil { try await Task.sleep(for: .milliseconds(350)) }
+                let final = try FolderSync.reconcile(result, base: base, current: entries)
+                if base != entries { syncAgain = true }
+                if entries != final.entries && !commit(final.entries, publish: false) {
+                    syncIssue = "未能保存同步内容"; return
+                }
+                if final.conflicts > 0 { message = "已保留 \(final.conflicts) 条冲突记录的副本" }
+                syncIssue = nil
+                lastSync = Date()
+                prefs.set(lastSync, forKey: Self.syncDateKey)
+            } catch {
+                syncIssue = (error as? LocalizedError)?.errorDescription ?? "同步失败，请检查网络或重新选择文件夹。"
+            }
+        }
+    }
+}

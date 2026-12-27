@@ -1,0 +1,357 @@
+import SwiftUI
+import JournalCore
+
+/// Only explicit selections become part of a request. Local matches are suggestions,
+/// and neither opening a sheet nor adding a key starts network activity.
+struct InsightPanel: View {
+    @Environment(Notebook.self) private var book
+    @Environment(\.dismiss) private var dismiss
+    private let candidates: [JournalEntry]
+    @State private var selected: [JournalEntry]
+    @State private var related: [JournalEntry]?
+    @State private var prompt = InsightPrompt.connections
+    @State private var configured = false
+    @State private var settingKey = false
+    @State private var choosing = false
+    @State private var query = ""
+    @State private var issue: String?
+    @State private var request: Task<Void, Never>?
+    @State private var result: String?
+    @State private var saved = false
+    @State private var discarding = false
+
+    init(entry: JournalEntry) {
+        self.init(entries: [entry])
+    }
+
+    /// Preselection only. Request generation remains behind the explicit Send action.
+    init(entries: [JournalEntry]) {
+        var seen = Set<UUID>()
+        let live = entries.filter { $0.deletedAt == nil && seen.insert($0.id).inserted }
+        candidates = live
+        var accepted = [JournalEntry]()
+        var warning: String?
+        for item in live {
+            do {
+                _ = try JournalInsights.preview(accepted + [item])
+                accepted.append(item)
+            } catch {
+                let message = (error as? JournalInsightError)?.errorDescription ?? "这条记录无法发送。"
+                warning = live.count > 1 ? "部分记录未勾选。" + message : message
+            }
+        }
+        _selected = State(initialValue: accepted)
+        _issue = State(initialValue: warning)
+    }
+
+    private var ordered: [JournalEntry] {
+        selected.sorted { JournalEntry.newestFirst($1, $0) }
+    }
+
+    private var ids: Set<UUID> { Set(selected.map(\.id)) }
+    private var total: Int { selected.reduce(0) { $0 + $1.text.count } }
+    private var busy: Bool { request != nil }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: JournalIcon.insights)
+                    .font(.system(size: 19, weight: .medium)).foregroundStyle(Color.leaf)
+                Text("关联洞察").font(.system(size: 20, weight: .bold))
+                Spacer()
+                if result == nil {
+                    ToolButton(icon: JournalIcon.key, label: "设置 OpenAI 密钥") { issue = nil; settingKey = true }
+                        .disabled(busy)
+                }
+                ToolButton(icon: JournalIcon.close, label: "关闭") { close() }
+            }.padding(.horizontal, 20).padding(.vertical, JournalStyle.Space.regular)
+            ScrollView {
+                VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
+                    if let result {
+                        response(result)
+                    } else {
+                        presets
+                        selection
+                        suggestions
+                    }
+                }
+                .padding(.horizontal, 20).padding(.bottom, JournalStyle.Space.regular)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .disabled(busy)
+            }
+            .id(result == nil)
+            Divider()
+            controls
+        }
+        .foregroundStyle(Color.ink).background(Color.canvas).tint(Color.leaf)
+        .sheetSize(536, 620)
+        .sheet(isPresented: $settingKey, onDismiss: checkKey) { KeyPanel() }
+        .sheet(isPresented: $choosing) { picker }
+        .interactiveDismissDisabled(busy || (result != nil && !saved))
+        .confirmationDialog("关闭后将丢弃未保存的洞察。", isPresented: $discarding, titleVisibility: .visible) {
+            Button("丢弃并关闭", role: .destructive) { dismiss() }
+        }
+        .onAppear(perform: checkKey)
+        .onDisappear { request?.cancel() }
+        .task {
+            let history = book.entries
+            guard let current = candidates.first else { related = []; return }
+            let previous = Set(candidates.map(\.id))
+            let work = Task.detached(priority: .userInitiated) {
+                JournalSuggestions(text: current.text, entries: history, excluding: current.id).related
+                    .filter { !previous.contains($0.id) }
+            }
+            related = await withTaskCancellationHandler {
+                await work.value
+            } onCancel: { work.cancel() }
+        }
+    }
+
+    private var presets: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 6)], spacing: 6) {
+                ForEach(InsightPrompt.allCases, id: \.rawValue) { item in
+                    let active = prompt == item
+                    Button {
+                        prompt = item
+                        issue = nil
+                    } label: {
+                        Text(item.title).font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(active ? Color.leaf : .quiet)
+                            .frame(maxWidth: .infinity, minHeight: 39)
+                            .background(active ? Color.selection : .paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+            Text(prompt.detail).font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet).lineSpacing(3)
+        }
+    }
+
+    private var selection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("待发送 · \(selected.count) 条").font(.headline)
+                Spacer()
+                Button {
+                    query = ""
+                    issue = nil
+                    choosing = true
+                } label: {
+                    Label("添加记录", systemImage: JournalIcon.add)
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Color.leaf)
+                        .frame(minHeight: 32)
+                }.buttonStyle(.plain)
+            }
+            if selected.isEmpty {
+                Text("请勾选要分析的记录。").font(.callout).foregroundStyle(Color.quiet)
+            }
+            ForEach(ordered) { item in
+                VStack(alignment: .leading, spacing: 9) {
+                    Button { toggle(item) } label: {
+                        HStack {
+                            Image(systemName: JournalIcon.success)
+                                .font(.system(size: 19)).foregroundStyle(Color.leaf)
+                            Text(item.day).font(.system(size: 13, weight: .medium, design: .rounded))
+                            Spacer()
+                            Text("取消勾选").font(.system(size: 12))
+                        }.foregroundStyle(Color.quiet).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("取消勾选 \(item.day) 的记录")
+                    // Show full source, including Markdown syntax, without following links.
+                    Text(verbatim: item.text).font(.system(size: 15)).lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(14).background(Color.paper, in: RoundedRectangle(cornerRadius: 13))
+                .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.hairline))
+            }
+        }
+    }
+
+    @ViewBuilder private var suggestions: some View {
+        let options = (candidates + (related ?? [])).filter { !ids.contains($0.id) }
+        if !options.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("本机推荐 · 未勾选").font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
+                ForEach(options) { item in candidate(item, checked: false) }
+            }
+        } else if related == nil {
+            ProgressView("正在本机查找相关记录…").controlSize(.small)
+        }
+    }
+
+    private var picker: some View {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        let available = book.entries.filter { item in
+            item.deletedAt == nil && terms.allSatisfy {
+                item.day.contains($0) || item.text.localizedStandardContains($0)
+            }
+        }
+        let chosen = ids
+        return VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
+            HStack {
+                Text("添加记录").font(.title3.bold())
+                Spacer()
+                Button("完成") { choosing = false }.buttonStyle(JournalButton())
+            }
+            TextField("搜索正文或日期", text: $query)
+                .textFieldStyle(.plain).padding(JournalStyle.Space.medium)
+                .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+            Text("已选 \(selected.count)/\(JournalInsights.maxEntries) 条，\(total)/\(JournalInsights.maxCharacters) 字。单条最多 \(JournalInsights.maxEntryCharacters) 字。")
+                .font(.footnote).foregroundStyle(Color.quiet)
+            if let issue { Text(issue).font(.callout).foregroundStyle(.orange) }
+            ScrollView {
+                LazyVStack(spacing: 7) {
+                    if available.isEmpty { Text("没有匹配的记录").foregroundStyle(Color.quiet).padding() }
+                    ForEach(available) { item in candidate(item, checked: chosen.contains(item.id)) }
+                }
+            }
+        }
+        .padding(20).sheetSize(472, 540)
+        .foregroundStyle(Color.ink).background(Color.canvas).tint(Color.leaf)
+    }
+
+    private func candidate(_ item: JournalEntry, checked: Bool) -> some View {
+        Button { toggle(item) } label: {
+            HStack(spacing: JournalStyle.Space.medium) {
+                Image(systemName: checked ? JournalIcon.success : JournalIcon.option)
+                    .font(.system(size: 19)).foregroundStyle(checked ? Color.leaf : .hint)
+                VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
+                    Text(item.day).font(.system(size: 12)).foregroundStyle(Color.quiet)
+                    Text(verbatim: String(item.text.prefix(100)))
+                        .font(JournalStyle.TypeStyle.body).lineLimit(2).multilineTextAlignment(.leading)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(JournalStyle.Space.medium).background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(checked ? .isSelected : [])
+    }
+
+    private func response(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
+            Text("\(prompt.title) · \(selected.count) 条记录").font(.headline).foregroundStyle(Color.leaf)
+            Text(verbatim: text).font(.system(size: 16)).lineSpacing(5).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("OpenAI · " + JournalInsights.model).font(.caption).foregroundStyle(Color.quiet)
+        }
+        .padding(JournalStyle.Space.regular).background(Color.paper, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let issue { Text(issue).font(.callout).foregroundStyle(.orange) }
+            if let result {
+                HStack {
+                    if saved {
+                        Label("已保存到今天", systemImage: JournalIcon.success).foregroundStyle(Color.leaf)
+                        Spacer()
+                        Button("完成") { dismiss() }.buttonStyle(JournalButton())
+                    } else {
+                        Text("保留原记录和草稿").font(.footnote).foregroundStyle(Color.quiet)
+                        Spacer()
+                        Button("保存为新记录") { save(result) }.buttonStyle(JournalButton())
+                    }
+                }
+            } else if busy {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("正在生成洞察…")
+                    Spacer()
+                    Button("取消请求") { cancel() }.buttonStyle(JournalButton(primary: false))
+                }
+            } else {
+                Text("仅发送所选日期与正文，OpenAI API 按量计费。")
+                    .font(.system(size: 13)).foregroundStyle(Color.quiet)
+                HStack {
+                    ViewThatFits {
+                        Text("\(total) 字 · " + JournalInsights.model).fixedSize()
+                        Text("\(total) 字")
+                    }.font(.system(size: 13)).foregroundStyle(Color.quiet)
+                    Spacer()
+                    if configured {
+                        Button("发送至 OpenAI") { send() }
+                            .buttonStyle(JournalButton()).disabled(selected.isEmpty)
+                            .accessibilityIdentifier("insight.send")
+                    } else {
+                        Button("设置 API 密钥") { issue = nil; settingKey = true }.buttonStyle(JournalButton())
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 15)
+    }
+
+    private func toggle(_ item: JournalEntry) {
+        issue = nil
+        if ids.contains(item.id) {
+            selected.removeAll { $0.id == item.id }
+        } else {
+            do {
+                _ = try JournalInsights.preview(selected + [item])
+                selected.append(item)
+            } catch { show(error) }
+        }
+    }
+
+    private func checkKey() {
+        do { configured = try InsightKey.isConfigured() }
+        catch { configured = false; issue = "无法访问钥匙串，请解锁设备后重试。" }
+    }
+
+    private func send() {
+        guard !busy, configured, !selected.isEmpty else { return }
+        issue = nil
+        guard book.refreshFiles() else {
+            issue = "暂时无法核对最新记录，请稍后重试。"
+            return
+        }
+        let snapshot = ordered
+        for item in snapshot {
+            guard let latest = book.entries.first(where: { $0.id == item.id }),
+                  latest.deletedAt == nil, latest.day == item.day,
+                  latest.text.utf8.elementsEqual(item.text.utf8) else {
+                issue = "选中的记录已更新或移除。请关闭后重新选择，本次没有发送。"
+                return
+            }
+        }
+        do { _ = try JournalInsights.preview(snapshot) }
+        catch { show(error); return }
+        request = Task { [prompt] in
+            do {
+                let output = try await InsightKey.generate(snapshot, prompt: prompt)
+                guard !Task.isCancelled else { return }
+                result = output
+            } catch {
+                guard !Task.isCancelled else { return }
+                show(error)
+                checkKey()
+            }
+            request = nil
+        }
+    }
+
+    private func show(_ error: Error) {
+        issue = (error as? LocalizedError)?.errorDescription ?? "无法生成洞察，请稍后重试。"
+    }
+
+    private func save(_ text: String) {
+        guard !saved else { return }
+        if book.quickPost(text: text, mood: nil) {
+            saved = true
+            issue = nil
+        } else { issue = "暂时无法写入日记，请稍后重试。" }
+    }
+
+    private func cancel() {
+        request?.cancel()
+        request = nil
+        issue = "已取消等待。已发出的请求仍可能产生费用。"
+    }
+
+    private func close() {
+        if result != nil && !saved { discarding = true }
+        else { request?.cancel(); dismiss() }
+    }
+}

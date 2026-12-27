@@ -1,0 +1,124 @@
+import SwiftUI
+import JournalCore
+
+struct EntryRow: View {
+    @Environment(Notebook.self) private var book
+    let entry: JournalEntry
+    @State private var focus = false
+    @State private var hovering = false
+    @State private var expanded = false
+    @State private var organizing = false
+    @State private var insights = false
+
+    var body: some View {
+        if book.editing == entry.id {
+            // SwiftUI may read a binding for one more frame after the edit is closed.
+            let edit = Binding<JournalEntry>(get: {
+                guard let active = book.draft.edit, active.id == entry.id else { return entry }
+                return active
+            }, set: { value in
+                if book.editing == entry.id { book.draft.edit = value }
+            })
+            Composer(text: edit.text, mood: edit.mood, focused: $focus, editing: true, cancel: finish) {
+                let current = edit.wrappedValue
+                if book.change(entry.id, { $0.text = current.text; $0.mood = current.mood }) { finish() }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 9) {
+                    if let mood = entry.mood { Text(mood).font(.system(size: 19)).accessibilityLabel(JournalMood.label(mood)) }
+                    else { Circle().fill(Color.honey).frame(width: 8, height: 8) }
+                    Text(entry.sourceID != nil ? "Logseq" : JournalDate.clock(entry.createdAt))
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.quiet)
+                    Spacer()
+                    controls
+                }
+                let isLong = entry.text.utf8.count > 3000 || entry.text.prefix(2000).filter(\.isNewline).count > 14
+                let clipped = !expanded && isLong
+                MarkdownBody(text: clipped ? excerpt : entry.text, onTopic: { book.select(.topic($0)) },
+                             onToggleTask: { line in
+                    if entry.deletedAt == nil && book.editing == nil {
+                        book.change(entry.id) { $0.text = MarkdownPreview.togglingTask(in: $0.text, line: line) }
+                    }
+                })
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .simultaneousGesture(TapGesture(count: 2).onEnded { edit() })
+                if isLong {
+                    Button(expanded ? "收起" : "展开全文") { expanded.toggle() }
+                        .buttonStyle(.plain).foregroundStyle(Color.leaf)
+                }
+            }
+            .padding(.horizontal, JournalStyle.Space.medium).padding(.top, 7).padding(.bottom, 18)
+            .background(hovering ? Color.paper : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline.opacity(0.65)).frame(height: 1) }
+            .onHover { hovering = $0 }
+            .contextMenu { actions }
+            .sheet(isPresented: $organizing) { OrganizePanel(entry: entry) }
+            .sheet(isPresented: $insights) { InsightPanel(entry: entry) }
+            .disabled(book.editing != nil)
+        }
+    }
+
+    private var excerpt: String {
+        entry.text.prefix(740).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .prefix(10).joined(separator: "\n") + "…"
+    }
+
+    @ViewBuilder private var controls: some View {
+        if entry.deletedAt == nil {
+            ToolButton(icon: JournalIcon.organize, label: "整理建议") { organizing = true }
+            ToolButton(icon: JournalIcon.edit, label: "行内编辑", action: edit)
+            Button { book.change(entry.id) { $0.isStarred.toggle() } } label: {
+                Image(systemName: entry.isStarred ? JournalIcon.starred : JournalIcon.star)
+                    .foregroundStyle(entry.isStarred ? Color.sunshine : .quiet)
+                    .frame(width: 24, height: 30).contentShape(Rectangle())
+            }.buttonStyle(.plain).font(.system(size: 15))
+                .accessibilityLabel(entry.isStarred ? "取消星标" : "星标")
+            Menu { actions } label: {
+                Image(systemName: JournalIcon.more).font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.quiet).frame(width: 27, height: 30).contentShape(Rectangle())
+            }.quietMenu().accessibilityLabel("更多操作")
+        } else {
+            Button("恢复记录") { book.change(entry.id) { $0.deletedAt = nil } }
+                .buttonStyle(JournalButton(primary: false))
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if entry.deletedAt == nil {
+            Button("行内编辑", systemImage: JournalIcon.edit, action: edit)
+            Button("关联洞察", systemImage: JournalIcon.insights) { insights = true }
+            Button("复制 Markdown", systemImage: JournalIcon.copy) { Clipboard.copy(entry.text) }
+            Divider()
+            Button("移至回收站", systemImage: JournalIcon.trash, role: .destructive) {
+                book.change(entry.id) { $0.deletedAt = Date() }
+            }
+        } else {
+            Button("恢复记录") { book.change(entry.id) { $0.deletedAt = nil } }
+        }
+    }
+
+    private func edit() {
+        guard book.editing == nil, entry.deletedAt == nil else { return }
+        book.startEditing(entry)
+        focus = true
+    }
+
+    private func finish() {
+        focus = false
+        book.finishEditing()
+    }
+}
+
+enum Clipboard {
+    static func copy(_ value: String) {
+        #if os(macOS)
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(value, forType: .string)
+        #else
+        UIPasteboard.general.string = value
+        #endif
+    }
+}
