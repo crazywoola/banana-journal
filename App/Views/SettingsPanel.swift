@@ -224,6 +224,7 @@ struct SettingsPanel: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
         }.sheetSize(480, 560).foregroundStyle(Color.ink).background(Color.canvas)
+        .preferredColorScheme(appearance.scheme)
         .interactiveDismissDisabled(busy)
         .sheet(isPresented: $showKey, onDismiss: checkKey) { KeyPanel() }
         .onAppear(perform: checkKey)
