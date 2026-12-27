@@ -22,4 +22,4 @@
 
 ## 界面参考
 
-借鉴 Attio 在 [Note Backlinking](https://dribbble.com/shots/14298016-Note-Backlinking) 中自动建立反向关联的思路，将来源放在目标日记下方。参考 Alex Shevliakov 在 [Mind Palace Note Editor](https://dribbble.com/shots/23673640-Remake-of-Mind-Palace-App-Note-Editor) 中简化侧栏的做法，将关联内容放进按需打开的阅读面板，保留编辑区宽度。
+借鉴 Attio 在 [Note Backlinking](https://dribbble.com/shots/14298016-Note-Backlinking) 中自动建立反向关联的思路，将来源放在目标日记下方。参考 Alex Void 在 [Mind Palace Note Editor](https://dribbble.com/shots/23673640-Remake-of-Mind-Palace-App-Note-Editor) 中简化侧栏的做法，将关联内容放进按需打开的阅读面板，保留编辑区宽度。

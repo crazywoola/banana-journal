@@ -43,3 +43,9 @@
 - [模拟器测试](../Tests/iOSUI) 覆盖写作、整理、引用与回链、图谱、发现、密钥切换、标签删除与恢复、重置和重启。
 - [供应商测试](../Tests/JournalCoreTests/InsightProviderTests.swift) 使用模拟网络响应检查模型筛选、接口选择、错误处理与重定向。测试不会向外部服务发送日记。
 - Mac 更新通过签名的 [Sparkle 订阅源](https://github.com/crazywoola/banana-journal/releases/latest/download/appcast.xml) 读取最新正式版本，见[发布流程](Release.md)。
+
+### 一次本地验证
+
+在 1.3.0 的合成库上复现了上面 12 个问题。1.4.0 的本地检查覆盖 168 项核心测试、90 项工作区检查、80 项 Mac 编辑检查、27 项 iPhone 原生编辑检查和 8 项模拟器界面测试。供应商请求使用模拟响应，未使用付费账户。
+
+使用 [SearchBenchmark](../Tests/SearchBenchmark/main.swift) 检查 5,000 条合成记录，19 组搜索结果与逐条匹配一致。本机首次建索引用时 1.87 秒，单条编辑后增量更新用时 36 毫秒，检索中位耗时 1.18 毫秒。不同设备、正文长度与搜索条件会影响结果。
