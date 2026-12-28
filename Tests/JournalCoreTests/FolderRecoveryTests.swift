@@ -77,6 +77,17 @@ final class FolderRecoveryTests: XCTestCase {
         XCTAssertEqual(try JournalDatabase.decode(Data(contentsOf: database)), entries)
     }
 
+    func testRotationAcrossTheLastHalfMillisecondOfASecond() throws {
+        try manager.createDirectory(at: backups, withIntermediateDirectories: true)
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        for (index, offset) in [0.9998, 1.001, 1.002, 1.003].enumerated() {
+            let row = JournalEntry(day: "2026-01-01", text: "revision \(index)")
+            try FolderSync.archive(JournalDatabase.encode([row]), in: backups, now: base.addingTimeInterval(offset))
+        }
+        let texts = try recoveryPoints().map { try JournalDatabase.decode(Data(contentsOf: $0)).first?.text }
+        XCTAssertEqual(texts, ["revision 1", "revision 2", "revision 3"])
+    }
+
     func testModifiedRecoveryPointIsNeitherMergedNorRemovedByRotation() throws {
         var entries = try exchange([JournalEntry(day: "2026-01-01", text: "开始")])
         entries[0].text = "第一次修改"

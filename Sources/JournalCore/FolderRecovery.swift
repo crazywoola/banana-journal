@@ -4,7 +4,7 @@ import Foundation
 extension FolderSync {
     /// The last three validated revisions are manual recovery points, never
     /// merge candidates. Include a content digest so foreign edits survive pruning.
-    static func archive(_ previous: Data, in directory: URL) throws {
+    static func archive(_ previous: Data, in directory: URL, now: Date = Date()) throws {
         let digest = checksum(previous)
         let older = try contents(directory).compactMap(RecoveryPoint.init).sorted { $0.name > $1.name }
         // A prior attempt may have completed the backup just before failing to publish.
@@ -17,13 +17,16 @@ extension FolderSync {
             if bytes == previous { return }
         }
 
-        let now = Date()
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-        let suffix = String(format: "%06d", Int(now.timeIntervalSince1970 * 1_000_000) % 1_000_000)
-        let name = "bj-\(formatter.string(from: now))-\(suffix)-\(digest).sqlite.bak"
+        // DateFormatter rounds to milliseconds. Format only whole seconds
+        // so .9998 cannot sort after the first backups of the next second.
+        let micros = Int(now.timeIntervalSince1970 * 1_000_000)
+        let seconds = Date(timeIntervalSince1970: Double(micros / 1_000_000))
+        let suffix = String(format: "%06d", micros % 1_000_000)
+        let name = "bj-\(formatter.string(from: seconds))-\(suffix)-\(digest).sqlite.bak"
         let target = directory.appendingPathComponent(name)
         let expired = older.dropFirst(2)
         for item in expired { try item.requireDownloadIfNeeded() }
