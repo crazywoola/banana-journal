@@ -106,7 +106,8 @@ aside h3 { margin: 16px 6px 7px; padding-top: 17px; border-top: 1px solid #dcdfd
 .sunrise { width: 100px; height: 64px; stroke: none }
 form { padding: 17px 16px 13px; border: 1px solid #dce1d5; border-radius: 17px; background: #fff; box-shadow: 0 3px 8px #3c432609 }
 .search:focus-within, form:focus-within { border-color: #58926a; box-shadow: 0 0 0 3px #72a27117 }
-#draft { min-height: 68px; max-height: 18em; outline: none; padding-inline: 2px; font-size: 17px; line-height: 1.57; resize: none }
+#draft::-webkit-scrollbar { display: none }
+#draft { scrollbar-width: none; min-height: 68px; max-height: 18em; outline: none; padding-inline: 2px; font-size: 17px; line-height: 1.57; resize: none }
 .tools { margin-top: 7px; gap: 4px }
 .tools button, .save-star { display: grid; place-items: center; color: var(--olive); width: 35px; height: 35px; border-radius: 9px }
 .tools svg { width: 20px; height: 20px }

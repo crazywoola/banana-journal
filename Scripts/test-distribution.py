@@ -43,7 +43,24 @@ with tempfile.TemporaryDirectory() as folder:
         page = (root / path).read_text()
         assert url in page, "Update the download link in " + path
         assert set(re.findall(r'/releases/tag/v([0-9.]+)', page)) == {version}, "Update release notes in " + path
-        assert '#video"' in page, "Missing film link in " + path
+        if path == "Site/index.html":
+            assert 'href="#video"' in page, "Missing film link in " + path
+
+# Keep each language independently readable, with one path to the other edition.
+for path, other, language, film in [
+    ("README.md", "README.en.md", "简体中文", "/#video"),
+    ("README.en.md", "README.md", "English", "/?lang=en#video"),
+]:
+    page = (root / path).read_text()
+    switch = page.splitlines()[0]
+    assert f'<strong>{language}</strong>' in switch and f'href="{other}"' in switch
+    links = re.findall(r'href="([^"]+)"|\]\(([^)]+)\)', page.partition("<details>")[0])
+    targets = [href or markdown for href, markdown in links]
+    assert "https://banana-journal.pages.dev" + film in targets
+    assert len(targets) == len(set(targets)), "Duplicate visible links in " + path
+    for target in targets:
+        if not target.startswith("https://"):
+            assert (root / target.split("#")[0]).exists(), "Broken link in " + path
 
 site = root / "Site"
 homepage = (site / "index.html").read_text()
