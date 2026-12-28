@@ -5,7 +5,7 @@
 
 **蕉记（Banana Journal）是一款为 Mac 和 iPhone 开发的开源 Markdown 日记应用。** 随手写几句，按天存成本地文件。无需注册，离线也能记录和搜索。你可以从 Logseq 导入旧日记，按需通过 iCloud 云盘同步。
 
-**[下载 Mac 版](https://github.com/crazywoola/banana-journal/releases/download/v1.6.0/BananaJournal-1.6.0-universal.dmg)**　[官网试写](https://banana.verismo.work/)　[看 63 秒演示](https://banana.verismo.work/#video)
+**[下载 Mac 版](https://github.com/crazywoola/banana-journal/releases/download/v1.6.1/BananaJournal-1.6.1-universal.dmg)**　[官网试写](https://banana.verismo.work/)　[看 63 秒演示](https://banana.verismo.work/#video)
 
 ## 从一条记录开始
 
@@ -24,12 +24,12 @@
 | Mac · macOS 14 及以上 | 打开通用版 DMG，把「蕉记」拖进「应用程序」。支持 Apple 芯片和 Intel。1.4 起可在「蕉记 → 检查更新…」升级。 |
 | iPhone · iOS 17 及以上 | 目前需在 Mac 上用 Xcode 从源码构建。 |
 
-**[1.6.0 更新说明与校验文件](https://github.com/crazywoola/banana-journal/releases/tag/v1.6.0)**
+**[1.6.1 更新说明与校验文件](https://github.com/crazywoola/banana-journal/releases/tag/v1.6.1)**
 
-- 在日记里写下 `- [ ] 写周报`，「待办事项」页会汇总未完成的任务。可以直接勾选、安排日期和时间，也可以在行尾加上 `SCHEDULED: 2026-12-31 09:30`。
-- 打开「标签管理」，在左栏选主题，右栏就能读到与日记页排版一致的 Markdown 全文。手机上点主题进入详情。
-- 侧栏先列出 12 个常用主题，点「显示更多」分批查看。旁边的日历按钮可以直接选日期。
-- Mac 上搜索框的焦点更清楚，图谱右栏的主题在鼠标悬停时显示浅绿色背景。两端都能在「设置」查看版本号和构建号，检查更新。
+- 在日记里写下 `- [ ] 写周报`，就能在「待办事项」里安排日期、勾选完成。也可以在行尾直接写 `SCHEDULED: 2026-12-31 09:30`。
+- 排期时可快选「今天」「明天」或「一周后」，也能在月历里选其他日期。如需安排到具体时刻，打开「指定时间」。
+- 在 Mac 上，鼠标移过一排按钮时，只有指针下的按钮会高亮。选中的主题仍然清晰可见。
+- 缩小 Mac 窗口后，也能看清侧栏的「常用主题」和日历按钮。「发现」页的星标按钮更容易点中。
 
 ## 常见问题
 
