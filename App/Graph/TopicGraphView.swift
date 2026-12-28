@@ -114,7 +114,7 @@ struct TopicGraphView: View {
                 .font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
             JournalCount(value: count)
             Spacer()
-            Text("记录数").font(.system(size: 12)).foregroundStyle(Color.hint)
+            Text("记录数").font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
         }
         .padding(.horizontal, 6)
         .padding(.top, 6)
@@ -130,6 +130,8 @@ struct TopicGraphView: View {
             }
             ForEach(topics) { topic in
                 let active = center == topic.id
+                // Tint each action separately so hovering never covers the selected row.
+                let hover = Color.leaf.opacity(active ? 0.05 : 0.10)
                 HStack(spacing: 0) {
                     Button {
                         focus(topic.id, graph: graph)
@@ -137,28 +139,34 @@ struct TopicGraphView: View {
                     } label: {
                         Image(systemName: active ? JournalIcon.center : JournalIcon.neighbor)
                             .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(active ? Color.leaf : .hint)
-                            .frame(width: 42, height: 44).contentShape(Rectangle())
+                            .foregroundStyle(active ? Color.leaf : .quiet)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("以\(topic.id)为中心")
                     .accessibilityAddTraits(active ? .isSelected : [])
                     .help("以此主题为中心")
-                    .journalHover(.paper)
+                    .journalHover(hover)
                     Button { select(topic.id) } label: {
                         HStack(spacing: JournalStyle.Space.small) {
                             Text(verbatim: topic.id)
                                 .font(.system(size: 15, weight: active ? .semibold : .regular))
+                                .foregroundStyle(Color.ink)
                                 .lineLimit(2).multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             Text("\(topic.count)").font(.system(size: 14, design: .rounded))
+                                .monospacedDigit().fixedSize()
                                 .foregroundStyle(active ? Color.leaf : .quiet)
-                            Image(systemName: JournalIcon.forward).font(.system(size: 10)).foregroundStyle(Color.hint)
+                            Image(systemName: JournalIcon.forward).font(.system(size: 10))
+                                .foregroundStyle(active ? Color.leaf : .quiet)
                         }
-                        .padding(.trailing, 10).frame(minHeight: 44).contentShape(Rectangle())
+                        .padding(.leading, JournalStyle.Space.tight)
+                        .padding(.trailing, JournalStyle.Space.small)
+                        .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("\(topic.id)，\(topic.count) 条记录")
+                    .accessibilityHint("查看相关记录")
                     .help(topic.id)
-                    .journalHover(active ? .clear : .panel)
+                    .journalHover(hover)
                 }
                 .buttonStyle(.plain)
                 .background(active ? Color.selection : Color.canvas, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
@@ -172,10 +180,12 @@ struct TopicGraphView: View {
             Rectangle().fill(Color.hairline).frame(height: 1)
             HStack(spacing: JournalStyle.Space.small) {
                 Image(systemName: JournalIcon.center).font(JournalStyle.TypeStyle.body).foregroundStyle(Color.leaf)
-                Text(verbatim: model.nodes.first?.id ?? "").lineLimit(1)
-                    .font(.system(size: 15, weight: .semibold))
-                Spacer(minLength: 0)
                 if let topic = model.nodes.first {
+                    Text(verbatim: topic.id)
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(2).multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .help(topic.id)
                     Button { select(topic.id) } label: {
                         HStack(spacing: 5) {
                             Text("查看 \(topic.count) 条记录")

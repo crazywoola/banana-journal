@@ -3,6 +3,72 @@ import XCTest
 #if targetEnvironment(simulator) && DEBUG
 final class CalendarUITests: XCTestCase {
     @MainActor
+    func testSidebarCalendarPreservesTopicsAndNavigation() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launchArguments += ["-topicsOpen", "YES"]
+        app.launch()
+
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 12))
+        editor.tap()
+        editor.typeText("Evening walk #garden")
+        app.buttons["save-entry"].tap()
+
+        let sidebar = app.buttons["打开侧边栏"]
+        let picker = app.buttons["sidebar.calendar"]
+        let topics = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "常用主题")).firstMatch
+        let garden = app.buttons["garden"]
+        let rows = [app.buttons["星标记录"], app.buttons["一周回顾"], topics, picker, garden]
+        sidebar.tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertEqual(topics.value as? String, "已展开")
+        XCTAssertTrue(garden.isHittable)
+        let frames = rows.map(\.frame)
+
+        picker.tap()
+        XCTAssertTrue(app.buttons["calendar.today"].waitForExistence(timeout: 5))
+        // Choose a different date in this month, away from the popover edges.
+        let calendar = Calendar(identifier: .gregorian)
+        let now = Date()
+        let number = calendar.component(.day, from: now) == 12 ? 13 : 12
+        let key = String(format: "%04d-%02d-%02d", calendar.component(.year, from: now),
+                         calendar.component(.month, from: now), number)
+        let date = app.buttons["calendar.day." + key]
+        XCTAssertTrue(date.isHittable)
+        date.tap()
+        XCTAssertTrue(app.buttons["返回全部"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["calendar.open"].label.contains("\(number)日"))
+
+        sidebar.tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["calendar.today"].exists)
+        XCTAssertEqual(topics.value as? String, "已展开")
+        for (row, before) in zip(rows, frames) {
+            XCTAssertTrue(row.isHittable)
+            let after = row.frame
+            XCTAssertEqual(after.minY, before.minY, accuracy: 1, row.label)
+            XCTAssertEqual(after.height, before.height, accuracy: 1, row.label)
+        }
+
+        app.buttons["关闭"].tap()
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 5))
+        app.buttons["设置与导入"].tap()
+        let version = app.descendants(matching: .any)["settings.version"]
+        XCTAssertTrue(version.waitForExistence(timeout: 5))
+        let display = version.label + " " + (version.value as? String ?? "")
+        XCTAssertNotNil(display.range(of: #"[0-9]+\.[0-9]+(\.[0-9]+)?"#, options: .regularExpression))
+        let check = app.buttons["settings.check-updates"]
+        XCTAssertTrue(check.exists)
+        if !check.isHittable { app.buttons["iCloud 备份"].swipeUp() }
+        XCTAssertTrue(check.isHittable)
+        XCTAssertFalse(app.buttons["下载 Mac 版"].exists)
+        XCTAssertFalse(app.switches["自动检查更新"].exists)
+    }
+
+    @MainActor
     func testCalendarGridAndMonthNavigation() throws {
         continueAfterFailure = false
         let device = XCUIDevice.shared

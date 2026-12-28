@@ -119,15 +119,25 @@ struct JournalSheetHeader: View {
     }
 }
 
-extension View {
-    /// Keep the ring inside the view so a scrolling form can't clip it.
-    func paperSurface(focused: Bool = false, radius: CGFloat = JournalStyle.Radius.row) -> some View {
+private struct PaperSurface: View {
+    let focused: Bool
+    let radius: CGFloat
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(Color.paper, in: shape)
-            .overlay {
-                shape.strokeBorder(focused ? Color.leaf : .hairline, lineWidth: focused ? 1.5 : 1)
-                    .allowsHitTesting(false)
-            }
+        // The paper stops inside the outline, including its antialiased corners.
+        // Use two full pixels on a 1x Mac display and three on Retina.
+        let inset: CGFloat = focused ? max(1.5, 2 / scale) : 1
+        shape.fill(focused ? Color.leaf : .hairline)
+            .overlay { shape.inset(by: inset).fill(Color.paper) }
+            .allowsHitTesting(false)
+    }
+}
+
+extension View {
+    func paperSurface(focused: Bool = false, radius: CGFloat = JournalStyle.Radius.row) -> some View {
+        background { PaperSurface(focused: focused, radius: radius) }
     }
 
     func journalField(focused: Bool, trailing: CGFloat = JournalStyle.Space.medium) -> some View {
@@ -154,27 +164,38 @@ struct JournalSearchField: View {
                 .onSubmit { focused.wrappedValue = false }
                 .accessibilityIdentifier(identifier ?? title)
                 #if os(macOS)
+                .focusEffectDisabled()
                 .onExitCommand { text = ""; focused.wrappedValue = false }
                 #else
                 .submitLabel(.search)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 #endif
-            if !text.isEmpty {
-                ToolButton(icon: JournalIcon.clear, label: "清除搜索", size: 14) {
-                    text = ""
-                    focused.wrappedValue = true
-                }
-            } else if let hint, !focused.wrappedValue {
-                Text(verbatim: hint).font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
-                    .padding(.horizontal, 5).frame(height: 21)
-                    .background(Color.panel, in: RoundedRectangle(cornerRadius: 5))
-                    .padding(.trailing, JournalStyle.Space.tight).accessibilityHidden(true)
-            }
+            #if os(macOS)
+            // Keep the native field editor at the same width when the shortcut
+            // disappears on focus and the clear button appears on first input.
+            ZStack { accessory }.frame(width: JournalStyle.tool, height: JournalStyle.tool)
+            #else
+            accessory
+            #endif
         }
         .journalField(focused: focused.wrappedValue, trailing: JournalStyle.Space.tight)
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { focused.wrappedValue = true })
+    }
+
+    @ViewBuilder private var accessory: some View {
+        if !text.isEmpty {
+            ToolButton(icon: JournalIcon.clear, label: "清除搜索", size: 14) {
+                text = ""
+                focused.wrappedValue = true
+            }
+        } else if let hint, !focused.wrappedValue {
+            Text(verbatim: hint).font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+                .padding(.horizontal, 5).frame(height: 21)
+                .background(Color.panel, in: RoundedRectangle(cornerRadius: 5))
+                .accessibilityHidden(true)
+        }
     }
 }
 

@@ -100,8 +100,14 @@ public struct TagLibrary: Sendable {
         }.map { Group(id: $0, topics: groups[$0] ?? []) }
     }
 
+    /// Use the same deduplicated, newest-first positions as the count and batch
+    /// actions. Switching topics doesn't have to copy or rescan the journal.
+    public func records(for name: String) -> some RandomAccessCollection<JournalEntry> {
+        (references[name]?.positions ?? []).lazy.map { [snapshot] in snapshot[$0] }
+    }
+
     public func recent(_ name: String, limit: Int = 4) -> [JournalEntry] {
-        (references[name]?.positions.prefix(max(0, limit)) ?? []).map { snapshot[$0] }
+        Array(records(for: name).prefix(max(0, limit)))
     }
 
     /// Return the whole library including existing tombstones, preserving record order and IDs.

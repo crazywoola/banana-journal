@@ -4,8 +4,10 @@ import JournalCore
 struct Sidebar: View {
     @Environment(Notebook.self) private var book
     @FocusState private var searching: Bool
-    @AppStorage("calendarOpen") private var calendarOpen = false
+    @State private var calendarOpen = false
     @AppStorage("topicsOpen") private var topicsOpen = true
+    private static let topicBatchSize = 12
+    @State private var topicLimit = Sidebar.topicBatchSize
 
     private var compact: Bool {
         #if os(macOS)
@@ -13,16 +15,6 @@ struct Sidebar: View {
         #else
         false
         #endif
-    }
-
-    private var showsCalendar: Bool { calendarOpen || book.frequentTopics.isEmpty }
-
-    private var navigationHeight: CGFloat {
-        #if os(macOS)
-        if compact { return JournalStyle.compactRowHeight }
-        if showsCalendar { return JournalStyle.tool }
-        #endif
-        return JournalStyle.rowHeight
     }
 
     private var journalSelected: Bool {
@@ -46,23 +38,7 @@ struct Sidebar: View {
                     VStack(spacing: JournalStyle.compactRowSpacing) { destinations }
                     Spacer(minLength: 0)
                 } else {
-                    GeometryReader { viewport in
-                        ScrollViewReader { scroller in
-                            ScrollView {
-                                VStack(alignment: .leading, spacing: showsCalendar || viewport.size.height < 320 ? 0 : 2) {
-                                    destinations
-                                    separator
-                                    favoriteTopics
-                                }
-                                .padding(.bottom, JournalStyle.Space.tight)
-                            }
-                            .scrollBounceBehavior(.basedOnSize)
-                            .scrollIndicators(.never)
-                            .onChange(of: calendarOpen) {
-                                if calendarOpen { scroller.scrollTo("sidebar.calendar", anchor: .bottom) }
-                            }
-                        }
-                    }
+                    navigation
                 }
                 row(JournalIcon.trash, "回收站", selected: selected(.trash)) { book.select(.trash) }
                 separator
@@ -83,6 +59,38 @@ struct Sidebar: View {
         .background(Color.panel.ignoresSafeArea())
     }
 
+    private var navigation: some View {
+        ViewThatFits(in: .vertical) {
+            if !book.frequentTopics.isEmpty {
+                // Keep navigation in reach while browsing long titles. Short
+                // windows use one scroller for both sections instead.
+                VStack(alignment: .leading, spacing: 2) {
+                    destinations
+                    separator
+                    topicHeader
+                    let room = JournalStyle.rowHeight * 3
+                    ScrollView { topicRows.padding(.bottom, JournalStyle.Space.tight) }
+                        .frame(minHeight: room, idealHeight: room, maxHeight: .infinity)
+                }
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    destinations
+                    separator
+                    if book.frequentTopics.isEmpty {
+                        CalendarPanel { book.select(.day($0)) }
+                    } else {
+                        topicHeader
+                        topicRows
+                    }
+                }
+                .padding(.bottom, JournalStyle.Space.tight)
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.never)
+    }
+
     @ViewBuilder private var destinations: some View {
         row(JournalIcon.journal, "全部记录", selected: journalSelected,
             count: compact ? nil : book.entries.lazy.filter { $0.deletedAt == nil }.count) { book.select(.all) }
@@ -91,10 +99,7 @@ struct Sidebar: View {
             row(JournalIcon.unfiled, "待整理", selected: selected(.unfiled),
                 count: book.unfiled.count) { book.select(.unfiled) }
         }
-        if !book.tasks.isEmpty || book.feed == .tasks {
-            row(JournalIcon.tasks, "待办事项", selected: selected(.tasks),
-                count: book.tasks.count) { book.select(.tasks) }
-        }
+        page(.todos, icon: JournalIcon.tasks, count: book.openTodos.count)
         row(JournalIcon.review, "一周回顾") { book.showWeek = true }
         separator
         page(.discovery, icon: JournalIcon.discovery)
@@ -145,33 +150,47 @@ struct Sidebar: View {
     }
     #endif
 
-    @ViewBuilder private var favoriteTopics: some View {
-        if !book.frequentTopics.isEmpty {
-            HStack(spacing: JournalStyle.Space.tight) {
-                Button {
-                    if calendarOpen { calendarOpen = false } else { topicsOpen.toggle() }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text("常用主题").font(JournalStyle.TypeStyle.caption)
-                        Image(systemName: !calendarOpen && topicsOpen ? JournalIcon.expand : JournalIcon.forward)
-                            .font(JournalStyle.menuChevron)
-                        Spacer()
-                    }.frame(height: 30).contentShape(Rectangle())
+    private var topicHeader: some View {
+        HStack(spacing: JournalStyle.Space.tight) {
+            Button {
+                topicsOpen.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Text("常用主题").font(JournalStyle.TypeStyle.caption)
+                    Image(systemName: topicsOpen ? JournalIcon.expand : JournalIcon.forward)
+                        .font(JournalStyle.menuChevron)
+                    Spacer()
+                }.frame(height: 30).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(Color.quiet)
+            .accessibilityValue(topicsOpen ? "已展开" : "已收起")
+            ToolButton(icon: JournalIcon.calendar, label: calendarOpen ? "收起日历" : "展开日历",
+                       active: calendarOpen, size: 15) { calendarOpen.toggle() }
+                .accessibilityIdentifier("sidebar.calendar")
+                .popover(isPresented: $calendarOpen, arrowEdge: .leading) {
+                    JournalCalendarPopover(isPresented: $calendarOpen)
                 }
-                .buttonStyle(.plain).foregroundStyle(calendarOpen ? Color.hint : Color.quiet)
-                .accessibilityValue(!calendarOpen && topicsOpen ? "已展开" : "已收起")
-                ToolButton(icon: JournalIcon.calendar, label: calendarOpen ? "收起日历" : "展开日历",
-                           active: calendarOpen, size: 15) { calendarOpen.toggle() }
-            }.padding(.leading, JournalStyle.Space.medium).padding(.trailing, 5)
-            if !calendarOpen && topicsOpen {
-                ForEach(book.frequentTopics, id: \.self) { name in
+        }.padding(.leading, JournalStyle.Space.medium).padding(.trailing, 5)
+    }
+
+    @ViewBuilder private var topicRows: some View {
+        if topicsOpen {
+            LazyVStack(spacing: 2) {
+                ForEach(book.frequentTopics.prefix(topicLimit), id: \.self) { name in
                     row(book.taggedNames.contains(name) ? JournalIcon.tag : JournalIcon.link, name,
-                        selected: selected(.topic(name)), count: book.topics[name]) { book.select(.topic(name)) }
+                        selected: selected(.topic(name)), count: book.topics[name], wraps: true) {
+                        book.select(.topic(name))
+                    }
+                }
+                if topicLimit < book.frequentTopics.count {
+                    let remaining = book.frequentTopics.count - topicLimit
+                    row(JournalIcon.expand, "显示更多", count: remaining) {
+                        topicLimit += Self.topicBatchSize
+                    }
+                    .accessibilityIdentifier("sidebar.topics.more")
+                    .accessibilityValue("还有 \(remaining) 个主题")
                 }
             }
-        }
-        if showsCalendar {
-            CalendarPanel { book.select(.day($0)) }.id("sidebar.calendar")
         }
     }
 
@@ -223,22 +242,27 @@ struct Sidebar: View {
     }
 
     private func row(_ icon: String, _ name: String, selected: Bool = false,
-                     count: Int? = nil, action: @escaping () -> Void) -> some View {
+                     count: Int? = nil, wraps: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: JournalStyle.Space.medium) {
+            HStack(alignment: wraps ? .firstTextBaseline : .center,
+                   spacing: wraps ? JournalStyle.Space.small : JournalStyle.Space.medium) {
                 Image(systemName: icon).font(.system(size: compact ? 17 : 16, weight: .medium))
                     .frame(width: 19).foregroundStyle(selected ? Color.leaf : Color.quiet)
                 if !compact {
                     Text(verbatim: name).font(.system(size: 14, weight: selected ? .semibold : .regular))
-                        .lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 0)
+                        .lineLimit(wraps ? nil : 1)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: wraps)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     if let count {
                         Text(String(count)).monospacedDigit().font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+                            .fixedSize()
                     }
                 }
             }
+            .padding(.vertical, wraps ? JournalStyle.Space.small : 0)
             .padding(.horizontal, compact ? 0 : JournalStyle.Space.medium)
-            .frame(maxWidth: .infinity, minHeight: navigationHeight)
+            .frame(maxWidth: .infinity, minHeight: compact ? JournalStyle.compactRowHeight : JournalStyle.rowHeight)
             .foregroundStyle(selected ? Color.leaf : .ink)
             .background(selected ? Color.selection : .clear, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
             .contentShape(Rectangle())

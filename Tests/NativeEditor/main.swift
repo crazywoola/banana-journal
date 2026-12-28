@@ -66,15 +66,15 @@ func runTests() {
             check(matches(ink, .ink) && matches(view.insertionPointColor, .leaf), "Text and caret use app colors")
         }
     }
-    func settle(line: Int = #line) {
+    func settle(line: Int = #line, until ready: () -> Bool = { true }) {
         // Native insertions run asynchronously. Wait for their event's undo group
         // to close before issuing the next input, even when the main queue is busy.
         var drained = false
         DispatchQueue.main.async { drained = true }
         let deadline = Date(timeIntervalSinceNow: 3)
-        while !drained || coordinator.history.groupingLevel != 0 {
+        while !drained || coordinator.history.groupingLevel != 0 || !ready() {
             guard Date() < deadline else {
-                check(false, "Timed out waiting for the editor and undo group", line: line)
+                check(false, "Timed out waiting for editor layout or undo group", line: line)
                 return
             }
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.005))
@@ -340,12 +340,15 @@ func runTests() {
     }
     check(sources == paths && draft == reference, "Keep image and movie URLs in order and out of the text")
 
-    // Send a wheel event directly to this view without posting to the system.
+    // AppKit can apply the delta on the next display tick, after the main
+    // queue drains. Wait for layout without repeating the original event.
     func wheel() {
+        let editorY = scroll.contentView.bounds.minY
+        let feedY = feed.contentView.bounds.minY
         let event = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
                             wheel1: -3, wheel2: 0, wheel3: 0)!
         view.scrollWheel(with: NSEvent(cgEvent: event)!)
-        settle()
+        settle { scroll.contentView.bounds.minY > editorY || feed.contentView.bounds.minY > feedY }
     }
     draft = String(repeating: "长文 🍌\n", count: 45)
     update()
@@ -355,19 +358,21 @@ func runTests() {
     let end = NSRange(location: draft.utf16.count, length: 0)
     view.setSelectedRange(end)
     view.scrollRangeToVisible(NSRange(location: 0, length: 0))
-    settle()
+    settle { scroll.contentView.bounds.minY == 0 && view.bounds.height > scroll.contentSize.height }
     let top = scroll.contentView.bounds.minY
+    check(top == 0 && feed.contentView.bounds.minY == 0 && view.bounds.height > scroll.contentSize.height,
+          "Long draft and feed start at the top before scrolling")
     wheel()
     check(scroll.contentView.bounds.minY > top && feed.contentView.bounds.minY == 0,
           "Long drafts keep native wheel scrolling")
     let afterWheel = scroll.contentView.bounds.minY
     view.scrollRangeToVisible(end)
-    settle()
+    settle { scroll.contentView.bounds.minY > afterWheel }
     check(scroll.contentView.bounds.minY > afterWheel && view.hasFocus && view.selectedRange() == end,
           "Reveal the end of a long draft without changing focus or selection")
     draft = "短句"
     update()
-    settle()
+    settle { view.bounds.height <= scroll.contentSize.height }
     wheel()
     check(feed.contentView.bounds.minY > 0 && scroll.contentView.bounds.minY == 0,
           "Short drafts pass the wheel to the feed")

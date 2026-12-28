@@ -102,9 +102,9 @@ struct Composer: View {
                 }
             }.frame(height: writing ? nil : inputHeight)
                 .frame(maxHeight: writing ? .infinity : nil)
-                .padding(.trailing, !writing && !preview ? 33 : 0)
+                .padding(.trailing, showFocusButton && !preview ? 33 : 0)
                 .overlay(alignment: .topTrailing) {
-                    if !writing && !preview { focusButton.offset(x: 5, y: -6) }
+                    if showFocusButton && !preview { focusButton.offset(x: 5, y: -6) }
                 }
             if !preview && !media.isEmpty {
                 JournalMediaView(media: media, onRemove: attachments.remove)
@@ -176,6 +176,8 @@ struct Composer: View {
     }
 
     private func openReference(_ id: UUID) { reference = JournalReference(id) }
+
+    private var showFocusButton: Bool { !writing && book.activePage == .journal }
 
     private var focusButton: some View {
         ToolButton(icon: JournalIcon.focus, label: "专注写作", size: 17) {
@@ -250,7 +252,7 @@ struct Composer: View {
                     focused = !preview
                 }.disabled(composing || (empty && !preview))
             }
-            if preview && !writing { focusButton }
+            if preview && showFocusButton { focusButton }
             #if os(iOS)
             if !narrow && focused && !writing && !preview {
                 ToolButton(icon: JournalIcon.keyboard, label: "收起键盘") { focused = false }.disabled(composing)

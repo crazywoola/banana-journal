@@ -24,13 +24,31 @@ public enum MarkdownPreview {
         return copy
     }
 
-    /// The preview's rendering budget must not hide a task from the sidebar
-    /// or weekly review. Scan one line at a time and stop at the first hit.
     static func hasOpenTask(in text: String) -> Bool {
-        guard text.contains("[ ]") else { return false }
+        scanOpenTasks(in: text) { _ in true } != nil
+    }
+
+    struct OpenTask {
+        let line: Int
+        let checkbox: String.Index
+        let body: Substring
+    }
+
+    static func openTask(in text: String, at line: Int) -> OpenTask? {
+        scanOpenTasks(in: text, through: line) { $0.line == line }
+    }
+
+    /// Share the preview's task and fence syntax without its rendering budget.
+    /// Stop at the first requested match, keeping indices in the original text.
+    @discardableResult
+    static func scanOpenTasks(in text: String, through last: Int = .max,
+                              until stop: (OpenTask) -> Bool) -> OpenTask? {
+        guard last >= 0, text.contains("[ ]") else { return nil }
         var remaining = text[...]
         var fence: Substring?
-        while !remaining.isEmpty {
+        var number = 0
+        while !remaining.isEmpty && number <= last {
+            defer { number += 1 }
             let end = remaining.firstIndex(where: \.isNewline) ?? remaining.endIndex
             let line = remaining[..<end]
             remaining = end == remaining.endIndex ? remaining[end...] : remaining[remaining.index(after: end)...]
@@ -40,9 +58,12 @@ public enum MarkdownPreview {
             }
             let content = line.drop { $0 == " " || $0 == "\t" }
             if let open = openingFence(content) { fence = open; continue }
-            if content.contains("[ ]"), taskMarker(listItem(content).rest)?.value == " " { return true }
+            guard content.contains("[ ]"), let marker = taskMarker(listItem(content).rest),
+                  marker.value == " " else { continue }
+            let task = OpenTask(line: number, checkbox: marker.value.startIndex, body: content[marker.end...])
+            if stop(task) { return task }
         }
-        return false
+        return nil
     }
 
     private static func listItem(_ content: Substring) -> (bullet: Substring?, rest: Substring) {

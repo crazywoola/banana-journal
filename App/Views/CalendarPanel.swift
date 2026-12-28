@@ -1,11 +1,31 @@
 import SwiftUI
 import JournalCore
 
+/// Present outside the scrollable document so changing months never moves the source button.
+struct JournalCalendarPopover: View {
+    @Environment(Notebook.self) private var book
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        CalendarPanel(popover: true) { day in
+            isPresented = false
+            book.select(.day(day))
+        }
+        .frame(idealWidth: JournalStyle.CalendarMetrics.popoverWidth,
+               maxWidth: JournalStyle.CalendarMetrics.popoverWidth)
+        .journalPopover(compactHeight: .sheet)
+    }
+}
+
 struct CalendarPanel: View {
     @Environment(Notebook.self) private var book
-    @State private var month = Date()
+    @State private var browsedMonth: Date?
     var popover = false
     var onSelect: (String) -> Void
+
+    // AppKit sizes a popover before onAppear. Use the selected month on the
+    // first layout pass, including when its last day falls in the sixth row.
+    private var month: Date { browsedMonth ?? book.feed.day.flatMap(CalendarDay.date) ?? Date() }
 
     private typealias Metrics = JournalStyle.CalendarMetrics
     private var metrics: Metrics { popover ? .popover : .inline }
@@ -13,6 +33,9 @@ struct CalendarPanel: View {
     var body: some View {
         Group {
             if popover {
+                #if os(macOS)
+                calendar().fixedSize(horizontal: false, vertical: true)
+                #else
                 // Keep the displayed month above the layout choice. Moving between
                 // five and six weeks must not reset it when the panel changes height.
                 ViewThatFits(in: .vertical) {
@@ -26,13 +49,13 @@ struct CalendarPanel: View {
                     .scrollIndicators(.never)
                     .scrollBounceBehavior(.basedOnSize)
                 }
+                #endif
             } else {
                 calendar()
             }
         }
         .foregroundStyle(Color.ink)
-        .onAppear { alignMonth() }
-        .onChange(of: book.feed) { alignMonth() }
+        .onChange(of: book.feed) { browsedMonth = nil }
     }
 
     private func calendar(compactHeader: Bool = false) -> some View {
@@ -70,15 +93,11 @@ struct CalendarPanel: View {
         }
     }
 
-    private func alignMonth() {
-        month = book.feed.day.flatMap(CalendarDay.date) ?? Date()
-    }
-
     private func calendarButton(_ icon: String, _ label: String, _ direction: Int) -> some View {
         ToolButton(icon: icon, label: label, size: 13) {
             let calendar = CalendarDay.calendar
             if let start = calendar.dateInterval(of: .month, for: month)?.start,
-               let next = calendar.date(byAdding: .month, value: direction, to: start) { month = next }
+               let next = calendar.date(byAdding: .month, value: direction, to: start) { browsedMonth = next }
         }
         .accessibilityIdentifier(direction < 0 ? "calendar.previous" : "calendar.next")
     }

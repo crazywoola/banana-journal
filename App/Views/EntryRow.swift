@@ -4,6 +4,7 @@ import JournalCore
 struct EntryRow: View {
     @Environment(Notebook.self) private var book
     let entry: JournalEntry
+    private let browseTopic: ((String) -> Void)?
     @State private var focus = false
     @State private var hovering = false
     @State private var expanded = false
@@ -11,6 +12,12 @@ struct EntryRow: View {
     @State private var insights = false
     @State private var sharing = false
     @State private var reference: JournalReference?
+
+    init(entry: JournalEntry, expanded: Bool = false, browseTopic: ((String) -> Void)? = nil) {
+        self.entry = entry
+        self.browseTopic = browseTopic
+        _expanded = State(initialValue: expanded)
+    }
 
     var body: some View {
         if book.editing == entry.id {
@@ -34,16 +41,22 @@ struct EntryRow: View {
                 HStack(spacing: 9) {
                     if let mood = entry.mood { Text(mood).font(.system(size: 19)).accessibilityLabel(JournalMood.label(mood)) }
                     else { Circle().fill(Color.honey).frame(width: 8, height: 8) }
-                    Text(entry.sourceID != nil ? "Logseq" : JournalDate.clock(entry.createdAt))
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.quiet)
-                    Spacer()
+                    let time = entry.sourceID != nil ? "Logseq" : JournalDate.clock(entry.createdAt)
+                    ViewThatFits(in: .horizontal) {
+                        if browseTopic != nil {
+                            Text(verbatim: "\(entry.day)  ·  \(time)").fixedSize()
+                        }
+                        Text(verbatim: browseTopic == nil ? time : entry.day)
+                    }
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.quiet)
+                    Spacer(minLength: 0)
                     controls
                 }
                 let isLong = entry.text.utf8.count > 3000 || entry.text.prefix(2000).filter(\.isNewline).count > 14
                 let clipped = !expanded && isLong
                 if !entry.text.isEmpty {
-                    MarkdownBody(text: clipped ? excerpt : entry.text, onTopic: { book.select(.topic($0)) },
+                    MarkdownBody(text: clipped ? excerpt : entry.text, onTopic: browseTopic ?? { book.select(.topic($0)) },
                                  onReference: openReference, onToggleTask: { line in
                         if entry.deletedAt == nil && book.editing == nil {
                             book.change(entry.id) { $0.text = MarkdownPreview.togglingTask(in: $0.text, line: line) }
@@ -101,7 +114,10 @@ struct EntryRow: View {
             Button("分享卡片", systemImage: JournalIcon.shareCard) { sharing = true }
                 .accessibilityIdentifier("entry.share-card")
             Button("行内编辑", systemImage: JournalIcon.edit, action: edit)
-            Button("引用到草稿", systemImage: JournalIcon.reference) { book.quoteInDraft(entry.id) }
+            Button("引用到草稿", systemImage: JournalIcon.reference) {
+                book.quoteInDraft(entry.id)
+                if browseTopic != nil { book.message = "已引用到日记草稿" }
+            }
                 .disabled(!book.canNavigate || book.readOnly)
             Button("复制引用", systemImage: JournalIcon.link) {
                 Clipboard.copy(JournalReference.markdown(for: entry))

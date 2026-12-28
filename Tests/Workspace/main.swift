@@ -83,6 +83,26 @@ private enum WorkspaceChecks {
     }
 
     // Exercise both old revisions queued before a close and those arriving late.
+    static func sourceRelease() throws {
+        func release(_ path: String, status: Int = 200) -> SourceRelease? {
+            let url = URL(string: "https://github.com/" + path)!
+            return SourceRelease(response: HTTPURLResponse(url: url, statusCode: status,
+                                                           httpVersion: nil, headerFields: nil)!)
+        }
+        let tag = "crazywoola/banana-journal/releases/tag/v"
+        let latest = release(tag + "1.10.0")
+        try expect(latest?.isNewer(than: "1.9.9") == true, "Compare release components numerically")
+        try expect(latest?.isNewer(than: "1.10.0") == false, "Current version needs no update")
+        try expect(latest?.isNewer(than: "2.0.0") == false, "Do not recommend a downgrade")
+        try expect(latest?.source.absoluteString == "https://github.com/crazywoola/banana-journal/tree/v1.10.0",
+                   "An iPhone user gets source for the exact version, never a Mac installer")
+        try expect(release(tag + "1.2.3", status: 404) == nil, "HTTP failures are not version results")
+        try expect(release("unrelated/banana-journal/releases/tag/v9.9.9") == nil, "Ignore unrelated redirects")
+        for suffix in ["", "1.2", "beta", "1.2.3-rc.1", "1.2.3?next=elsewhere", "1.2.3/other"] {
+            try expect(release(tag + suffix) == nil, "Only accept stable release tags")
+        }
+    }
+
     static func staleSearch(_ root: URL) async throws {
         try files.createDirectory(at: root, withIntermediateDirectories: false)
         let index = SearchLibrary(directory: root)
@@ -125,6 +145,63 @@ private enum WorkspaceChecks {
                    "Closing the editor restores the current results")
     }
 
+    static func todoRoundTrip(_ root: URL) async throws {
+        let book = Notebook(directory: root, preferences: prefs())
+        let source = JournalEntry(day: day, text: "## Work #study\n- [ ] First\n- [x] Done\n- [ ] Second")
+        let trash = JournalEntry(day: day, text: "- [ ] Not here", deletedAt: Date())
+        try expect(book.commit([source, trash], publish: false), "Seed checklist")
+        book.draft.text = "Keep this draft"
+        book.openPage(.todos)
+        try expect(book.openTodos.map(\.todo.text) == ["First", "Second"], "List individual pending tasks only")
+        let second = book.openTodos[1]
+        book.scheduleTodo(second, day: "2027-02-01", time: "09:30")
+        try expect(book.openTodos[1].todo.time == "09:30", "Timed task in catalog")
+        book.completeTodo(second)
+        try expect(book.openTodos.count == 2, "A stale selection cannot overwrite another change")
+        book.completeTodo(book.openTodos[0])
+        try expect(book.openTodos.count == 1 && book.openTodos.first?.entryID == source.id, "Only first box completed")
+        try expect(book.referenceTarget(source.id)?.text.contains("- [x] First\n- [x] Done") == true, "Changed the source")
+        try expect(book.activePage == .todos && book.draft.text == "Keep this draft", "Leave page and draft intact")
+        try await waitForIndex(book)
+        let reopened = Notebook(directory: root, preferences: prefs())
+        try expect(reopened.openTodos.first?.todo.day == "2027-02-01", "Persist schedule on disk")
+        guard let remaining = reopened.openTodos.first else { throw Failure(description: "Lost scheduled task") }
+        reopened.scheduleTodo(remaining, day: nil, time: nil)
+        try expect(reopened.openTodos.first?.todo.day == nil && reopened.openTodos.first?.todo.text == "Second",
+                   "Clear schedule without changing task text")
+        try expect(reopened.change(source.id) { $0.deletedAt = Date() } && reopened.openTodos.isEmpty, "Trash removes tasks")
+        try expect(reopened.change(source.id) { $0.deletedAt = nil } && reopened.openTodos.count == 1, "Restore reindexes")
+        try expect(reopened.change(source.id) { $0.text = "A\n- [ ] Send\nB\n- [ ] Send" }, "Two identical tasks")
+        let editingA = reopened.openTodos[0]
+        try expect(reopened.change(source.id) { $0.text = "B\n- [ ] Send" }, "B takes over the same line")
+        reopened.scheduleTodo(editingA, day: "2027-02-03", time: nil)
+        reopened.completeTodo(editingA)
+        try expect(reopened.referenceTarget(source.id)?.text == "B\n- [ ] Send",
+                   "An open picker or checkbox cannot update an identical task after the source changed")
+        try await waitForIndex(reopened)
+    }
+
+    static func frequentTopics(_ root: URL) async throws {
+        let book = Notebook(directory: root, preferences: prefs())
+        let names = (1...11).map { "沿着城市里的旧河道散步时记下的植物和鸟类观察手册 第\(String(format: "%02d", $0))册" }
+        let notes = names.map { JournalEntry(day: day, text: "[[\($0)]]") }
+        try expect(book.commit(notes, publish: false), "Seed long topic titles")
+        try expect(book.frequentTopics == names, "Keep every long title, including distinct suffixes")
+        book.select(.topic(names[10]))
+        try expect(book.visible.map(\.id) == [notes[10].id], "The eleventh topic selects its own entry")
+
+        let additional = (1...40).map { "#series\($0)" }.joined(separator: " ")
+        let popular = JournalEntry(day: day, text: "[[\(names[10])]] [[\(names[10])]] " + additional)
+        let trash = JournalEntry(day: day, text: "#excluded", deletedAt: Date())
+        try expect(book.commit(notes + [popular, trash], publish: false), "Seed additional topics")
+        try expect(book.frequentTopics.first == names[10] && book.topics[names[10]] == 2,
+                   "Rank by number of records, not repeated mentions")
+        try expect(book.frequentTopics.count == 51 && Set(book.frequentTopics) == Set(book.topics.keys),
+                   "Keep all pages of live tags and links without duplicates")
+        try expect(!book.frequentTopics.contains("excluded"), "Omit deleted topics")
+        try await waitForIndex(book)
+    }
+
     static func resetAndRestart(_ local: URL) async throws {
         let p = prefs()
         try InsightPreferences(provider: .deepSeek).save(in: p)
@@ -136,7 +213,7 @@ private enum WorkspaceChecks {
         try Data("non-journal".utf8).write(to: other)
         let book = Notebook(directory: local, preferences: p)
         try expect(!book.showSetup && book.mode == .local && !book.readOnly, "Injection did not create an isolated library")
-        try expect(book.entries.count == 3 && !book.tasks.isEmpty && !book.unfiled.isEmpty && !book.topics.isEmpty,
+        try expect(book.entries.count == 3 && !book.openTodos.isEmpty && !book.unfiled.isEmpty && !book.topics.isEmpty,
                    "Synthetic fixture did not populate the catalog")
         let workspace = book.workspaceID
         let oldDraft = book.draft.id
@@ -160,7 +237,7 @@ private enum WorkspaceChecks {
                    "New workspace did not complete the tag index upgrade")
         try expect(book.workspaceID != workspace && !book.readOnly && !book.syncing, "Workspace identity/latches")
         try expect(book.entries.isEmpty && book.visible.isEmpty && book.days.isEmpty, "Entries or dates remained")
-        try expect(book.unfiled.isEmpty && book.tasks.isEmpty && book.topics.isEmpty &&
+        try expect(book.unfiled.isEmpty && book.openTodos.isEmpty && book.topics.isEmpty &&
                    book.taggedNames.isEmpty && book.frequentTopics.isEmpty, "Stale catalogs")
         try expect(book.activePage == .journal && book.topicOrigin == nil && book.feed == .all, "Navigation was not reset")
         try expect(book.query.isEmpty && book.moodFilter == nil && book.newestFirst && !book.sidebarHidden, "Filters and layout")
@@ -460,8 +537,11 @@ private enum WorkspaceChecks {
             let external = remote.appending(path: "remote.md")
             let marker = Data("remote fixture".utf8)
             try marker.write(to: external)
+            try sourceRelease()
             try await staleSearch(root.appending(path: "search"))
             try await editWhileSearching(root.appending(path: "editing-search"))
+            try await todoRoundTrip(root.appending(path: "todo-topics"))
+            try await frequentTopics(root.appending(path: "frequent-topics"))
             try await mediaRoundTrip(root.appending(path: "media-workspace"))
             try await draftMediaRecovery(root.appending(path: "draft-media"))
             try await references(root.appending(path: "references"))

@@ -271,13 +271,22 @@ final class JournalUITests: XCTestCase {
         menu.tap()
         XCTAssertTrue(app.buttons["返回标签列表"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["返回日记"].exists)
-        app.buttons["topic-open-island"].tap()
-        app.buttons["返回标签管理"].tap()
-        XCTAssertTrue(app.buttons["topic-trash"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Travel")).firstMatch
+            .waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["topic-open-island"].exists)
+        app.buttons["行内编辑"].tap()
+        let inline = app.textViews.firstMatch
+        XCTAssertTrue(inline.waitForExistence(timeout: 5))
+        inline.typeText(" together")
+        app.buttons["save-edit"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "together")).firstMatch
+            .waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["返回标签列表"].exists)
         app.buttons["返回标签列表"].tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
         menu.tap()
-        app.buttons["topic-trash"].tap()
+        app.buttons["topic-actions"].tap()
+        app.buttons["将关联记录移入回收站"].tap()
         app.alerts.buttons["移入回收站"].tap()
         XCTAssertTrue(app.buttons["返回日记"].waitForExistence(timeout: 6))
         XCTAssertFalse(menu.exists)
@@ -287,6 +296,44 @@ final class JournalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["恢复记录"].waitForExistence(timeout: 6))
         app.buttons["恢复记录"].tap()
         XCTAssertTrue(app.staticTexts["回收站是空的"].waitForExistence(timeout: 6))
+    }
+
+    @MainActor
+    func testPendingTodoScheduleAndCompleteInPlace() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 12))
+        editor.tap()
+        editor.typeText("- [ ] Pack SCHEDULED: 2099-02-14 09:30\n- [ ] Water\n- [x] Sleep")
+        app.buttons["save-entry"].tap()
+        app.buttons["打开侧边栏"].tap()
+        app.buttons["待办事项"].tap()
+        XCTAssertTrue(app.staticTexts["Pack"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Water"].exists)
+        XCTAssertFalse(app.staticTexts["Sleep"].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "todo.complete").count, 2)
+        app.buttons.matching(identifier: "todo.schedule").element(boundBy: 1).tap()
+        app.buttons["todo.today"].tap()
+        app.buttons["todo.save"].tap()
+        let first = app.buttons.matching(identifier: "todo.complete").firstMatch
+        XCTAssertTrue(first.wait(for: \.label, toEqual: "标为完成，Water", timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "todo.schedule").firstMatch.value as? String, "今天")
+        app.buttons.matching(identifier: "todo.source").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["关联日记"].waitForExistence(timeout: 5))
+        app.buttons["关闭"].firstMatch.tap()
+        first.tap()
+        XCTAssertTrue(app.staticTexts["Water"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Pack"].exists)
+        app.buttons["todo.schedule"].tap()
+        app.buttons["todo.clear"].tap()
+        XCTAssertTrue(app.buttons["todo.schedule"].wait(for: \.label, toEqual: "安排日期", timeout: 5))
+        first.tap()
+        XCTAssertTrue(app.buttons["todo.compose"].waitForExistence(timeout: 5))
+        app.buttons["返回日记"].tap()
+        XCTAssertEqual(app.buttons.matching(identifier: "标为未完成").count, 3)
     }
 
     @MainActor

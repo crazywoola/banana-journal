@@ -157,8 +157,16 @@ struct SettingsPanel: View {
                 }
                 Text(report != nil ? "确认导入" : page.rawValue).font(JournalStyle.TypeStyle.sheetTitle)
                     .accessibilityAddTraits(.isHeader)
-                Spacer()
-
+                if page == .home && report == nil {
+                    Text(verbatim: JournalVersion.display)
+                        .font(JournalStyle.TypeStyle.label).monospacedDigit().foregroundStyle(Color.quiet)
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                        .accessibilityIdentifier("settings.version")
+                    Spacer(minLength: JournalStyle.Space.tight)
+                    UpdateButton().disabled(busy)
+                } else {
+                    Spacer()
+                }
                 ToolButton(icon: JournalIcon.close, label: "关闭") { dismiss() }.disabled(busy)
             }.padding(.horizontal, 22).padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.Space.medium)
             if busy {

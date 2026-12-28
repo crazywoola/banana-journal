@@ -23,6 +23,15 @@ final class TagLibraryTests: XCTestCase {
         XCTAssertTrue(index.recent("旅行", limit: -1).isEmpty)
     }
 
+    func testAllRelatedRecordsKeepFullTextAndOrder() {
+        let body = String(repeating: "多行内容\n", count: 80)
+        let records = (1...9).map { note(body + "#主题 [[主题]]", day: "2026-12-0\($0)") }
+        let index = TagLibrary(entries: records + [note("#主题", deleted: true), note("#主题/子分类")])
+        XCTAssertEqual(Array(index.records(for: "主题")), Array(records.reversed()))
+        XCTAssertEqual(index.records(for: "主题").count, index.topics.first?.count)
+        XCTAssertTrue(index.records(for: "无匹配项").isEmpty)
+    }
+
     func testSearchOrderAndHierarchy() {
         let lib = TagLibrary(entries: [
             note("#项目 #项目/旅行 #项目/旅行/住宿 #日常 [[SwiftUI|视图]]"),

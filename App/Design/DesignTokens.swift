@@ -96,6 +96,11 @@ enum JournalStyle {
     }
 
     static let topicSplit: CGFloat = 640
+    #if os(macOS)
+    static let topicBrowserSplit: CGFloat = 496
+    #else
+    static let topicBrowserSplit = topicSplit
+    #endif
     static let sidebar: CGFloat = 228
     // Leave room above the rail for the Mac window controls.
     static let compactSidebar: CGFloat = 76

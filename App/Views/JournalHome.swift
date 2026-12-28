@@ -32,7 +32,7 @@ struct JournalHome: View {
                         }
                     } else {
                         GeometryReader { bounds in
-                            workspace(width: bounds.size.width - 2 * JournalStyle.gutter)
+                            workspace(width: bounds.size.width)
                         }
                     }
                 }
@@ -75,7 +75,10 @@ struct JournalHome: View {
     }
 
     private func workspace(width: CGFloat) -> some View {
-        let detail = book.activePage == .topics && selectedTopic != nil && width < JournalStyle.topicSplit
+        let inset = book.activePage == .topics && width < JournalStyle.topicSplit + 2 * JournalStyle.gutter
+            ? JournalStyle.Space.regular : JournalStyle.gutter
+        let detail = book.activePage == .topics && selectedTopic != nil &&
+            width - 2 * inset < JournalStyle.topicBrowserSplit
         return VStack(spacing: JournalStyle.Space.regular) {
             HStack(spacing: JournalStyle.Space.small) {
                 ToolButton(icon: JournalIcon.back, label: detail ? "返回标签列表" : "返回日记", size: 17) {
@@ -92,6 +95,8 @@ struct JournalHome: View {
                 switch book.activePage {
                 case .topics:
                     TopicManager(filter: $topicFilter, selected: $selectedTopic, listPosition: $topicPosition)
+                case .todos:
+                    TodoPage()
                 case .graph:
                     TopicGraphView(entries: book.entries, revision: book.libraryRevision, graphCenter: $graphCenter) { name in book.select(.topic(name)) }
                 case .discovery:
@@ -107,7 +112,7 @@ struct JournalHome: View {
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, JournalStyle.gutter)
+        .padding(.horizontal, inset)
         .padding(.top, JournalStyle.windowInset)
         .padding(.bottom, JournalStyle.Space.medium)
     }
@@ -228,10 +233,7 @@ struct JournalHome: View {
                     .accessibilityIdentifier("calendar.open")
                     .accessibilityHint("选择日期").accessibilityAddTraits(.isHeader)
                     .popover(isPresented: $calendar) {
-                        CalendarPanel(popover: true) { book.select(.day($0)); calendar = false }
-                            .frame(idealWidth: JournalStyle.CalendarMetrics.popoverWidth,
-                                   maxWidth: JournalStyle.CalendarMetrics.popoverWidth)
-                            .journalPopover(compactHeight: .sheet)
+                        JournalCalendarPopover(isPresented: $calendar)
                     }
                 HStack(spacing: JournalStyle.Space.small) {
                     Text(JournalDate.weekday(date))
@@ -402,7 +404,6 @@ struct JournalHome: View {
                 Text(book.feed == .trash ? "回收站是空的" :
                      book.feed == .starred ? "还没有星标记录" :
                      book.feed == .unfiled ? "已经全部整理好了" :
-                     book.feed == .tasks ? "待办都完成了" :
                      book.feed.day != nil ? "这一天还没有记录" : "没有匹配的记录")
                     .foregroundStyle(Color.quiet)
             }

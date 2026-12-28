@@ -36,7 +36,7 @@ struct TopicManager: View {
     private var request: Request { Request(revision: book.libraryRevision, filter: filter) }
 
     /// Filtering and all text processing happen off the main actor. Keep the
-    /// selection by name, so changed notes refresh the preview and both counts.
+    /// selection by name, so changes refresh the rows and both counts together.
     private struct Results: Sendable {
         let request: Request
         let library: TagLibrary
@@ -86,7 +86,9 @@ struct TopicManager: View {
                 ProgressView("正在保存…").controlSize(.small).padding(.bottom, 10)
             }
             GeometryReader { proxy in
-                let split = proxy.size.width >= JournalStyle.topicSplit
+                let split = proxy.size.width >= JournalStyle.topicBrowserSplit
+                let narrow = proxy.size.width < JournalStyle.topicSplit
+                let gap = narrow ? JournalStyle.Space.small : JournalStyle.Space.regular
                 if let results {
                     let choice = selected.flatMap { results.byName[$0] }
                     if results.library.topics.isEmpty {
@@ -94,13 +96,14 @@ struct TopicManager: View {
                     } else if split {
                         let topic = choice ?? results.groups.first?.topics.first
                         HStack(alignment: .top, spacing: 0) {
-                            browser(results, highlight: topic?.id, compact: false)
-                                .frame(width: min(390, max(268, proxy.size.width * 0.38)))
-                                .padding(.trailing, 20)
+                            browser(results, highlight: topic?.id, compact: false, narrow: narrow)
+                                .frame(width: narrow ? max(184, proxy.size.width * 0.36)
+                                                     : min(322, max(244, proxy.size.width * 0.34)))
+                                .padding(.trailing, gap)
                             Color.hairline.frame(width: 1)
                             if let topic {
                                 detail(topic, in: results.library)
-                                    .padding(.leading, JournalStyle.Space.large)
+                                    .padding(.leading, gap)
                             } else {
                                 placeholder(false)
                             }
@@ -116,7 +119,12 @@ struct TopicManager: View {
             }
         }
         .foregroundStyle(Color.ink).tint(Color.leaf).disabled(busy)
-        .task(id: request) { await refresh(request) }
+        // Keep the editor and its Save/Cancel controls mounted even if a
+        // debounced search was in flight when editing started.
+        .task(id: book.editing == nil ? request : nil) {
+            guard book.editing == nil, results?.request != request else { return }
+            await refresh(request)
+        }
         .alert(item: $pending) { request in
             Alert(
                 title: Text(verbatim: request.title),
@@ -142,9 +150,9 @@ struct TopicManager: View {
         .padding(.bottom, JournalStyle.Space.medium)
     }
 
-    private func browser(_ results: Results, highlight: String?, compact: Bool) -> some View {
+    private func browser(_ results: Results, highlight: String?, compact: Bool, narrow: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            controls
+            controls(narrow: narrow)
             if results.groups.isEmpty {
                 if compact { placeholder(false) }
             } else {
@@ -165,13 +173,14 @@ struct TopicManager: View {
                 .scrollDismissesKeyboard(.interactively)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .disabled(book.editing != nil)
     }
 
-    private var controls: some View {
+    private func controls(narrow: Bool) -> some View {
         VStack(spacing: 10) {
             JournalSearchField(title: "搜索标签或双链", text: $filter.query, focused: $searchFocused,
                                identifier: "topic-search")
-            HStack(spacing: JournalStyle.Space.small) {
+            HStack(spacing: narrow ? 0 : JournalStyle.Space.small) {
                 Picker("类型", selection: $filter.scope) {
                     Text("全部").tag(TagLibrary.Scope.all)
                     Text("标签").tag(TagLibrary.Scope.tags)
@@ -185,8 +194,13 @@ struct TopicManager: View {
                         Text("按层级").tag(TagLibrary.Order.hierarchy)
                     }.pickerStyle(.inline)
                 } label: {
-                    JournalMenuLabel(title: filter.label)
-                }.quietMenu().fixedSize().accessibilityIdentifier("topic-order").help("排列方式")
+                    if narrow {
+                        JournalMenuIcon(icon: JournalIcon.filter)
+                    } else {
+                        JournalMenuLabel(title: filter.label)
+                    }
+                }.quietMenu().fixedSize().accessibilityLabel("排列方式，\(filter.label)")
+                    .accessibilityIdentifier("topic-order").help("排列方式")
             }
         }.padding(.bottom, 10)
     }
@@ -235,17 +249,13 @@ struct TopicManager: View {
                 Image(systemName: topic.tagged > 0 ? JournalIcon.tag : JournalIcon.link)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Color.leaf).frame(width: 19)
-                VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
-                    HStack(spacing: 6) {
-                        Text(verbatim: topic.id).font(.system(size: 15, weight: .semibold))
-                            .lineLimit(1).truncationMode(.middle)
-                        if topic.linked > 0 && topic.tagged > 0 {
-                            Image(systemName: JournalIcon.link).font(.caption).foregroundStyle(Color.quiet)
-                        }
-                    }
-                    Text(verbatim: topic.preview).font(.system(size: 13)).lineLimit(1)
-                        .foregroundStyle(Color.quiet)
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: topic.id)
+                    .font(.system(size: 15, weight: active ? .semibold : .regular))
+                    .multilineTextAlignment(.leading).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if topic.linked > 0 && topic.tagged > 0 {
+                    Image(systemName: JournalIcon.link).font(.caption).foregroundStyle(Color.quiet)
+                }
                 JournalCount(value: topic.count, active: active).fixedSize()
             }.padding(.vertical, JournalStyle.Space.medium).padding(.horizontal, JournalStyle.Space.medium).contentShape(Rectangle())
         }
@@ -273,44 +283,72 @@ struct TopicManager: View {
     }
 
     private func detail(_ topic: TagLibrary.Topic, in library: TagLibrary) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                summary(topic)
-                previews(library.recent(topic.id, limit: 4))
-                actions(topic, library: library)
+        VStack(alignment: .leading, spacing: 0) {
+            summary(topic, library: library)
+            Color.hairline.frame(height: 1)
+            ScrollViewReader { scroller in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                        ForEach(library.records(for: topic.id)) { item in
+                            EntryRow(entry: item, expanded: topic.count == 1) { name in
+                                follow(name, from: topic.id)
+                            }
+                            .disabled(book.editing == nil && results?.request != request)
+                        }
+                    }
+                    .frame(maxWidth: JournalStyle.readingWidth)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, JournalStyle.Space.small)
+                    .journalScrollContent()
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: book.editing) { _, editing in
+                    guard let editing else { return }
+                    // Pin the automatic first selection through window resizing.
+                    selected = topic.id
+                    scroller.scrollTo(editing, anchor: .center)
+                }
             }
-            .padding(.bottom, 20)
-            .journalScrollContent()
-        }.id(topic.id)
+        }
+        .id(topic.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func summary(_ topic: TagLibrary.Topic) -> some View {
-        VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
-            HStack(spacing: 10) {
+    private func follow(_ name: String, from current: String) {
+        guard name != current, book.canNavigate, let results else { return }
+        if results.byName[name] == nil {
+            filter.query = ""
+            filter.scope = .all
+        }
+        searchFocused = false
+        collapsed.removeAll()
+        selected = name
+        listPosition = name
+    }
+
+    private func summary(_ topic: TagLibrary.Topic, library: TagLibrary) -> some View {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+            HStack(alignment: .top, spacing: JournalStyle.Space.small) {
                 Image(systemName: topic.tagged > 0 ? JournalIcon.tag : JournalIcon.link)
-                    .font(.system(size: 19, weight: .medium)).foregroundStyle(Color.leaf)
-                    .frame(width: 40, height: 40).background(Color.selection, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
-                Text(verbatim: topic.id).font(JournalStyle.TypeStyle.heading).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Button {
-                    guard book.editing == nil else { issue = "请先保存或取消正在编辑的记录。"; return }
-                    book.select(.topic(topic.id))
-                } label: {
-                    HStack(spacing: 5) {
-                        Text("查看记录")
-                        Image(systemName: JournalIcon.viewRecords).font(.caption.bold())
-                    }
-                }
-                .buttonStyle(JournalButton(primary: false)).fixedSize()
-                .accessibilityIdentifier("topic-open-\(topic.id)")
+                    .font(.system(size: 17, weight: .medium)).foregroundStyle(Color.leaf)
+                    .frame(width: 34, height: 34)
+                    .background(Color.selection, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
+                Text(verbatim: topic.id).font(JournalStyle.TypeStyle.sheetTitle)
+                    .textSelection(.enabled).accessibilityAddTraits(.isHeader)
+                    .lineLimit(3).help(topic.id)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                actions(topic, library: library)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: JournalStyle.Space.medium) { counts(topic) }.fixedSize()
-                VStack(alignment: .leading, spacing: JournalStyle.Space.small) { counts(topic) }
+                HStack(spacing: JournalStyle.Space.small) { counts(topic) }
             }
-            .font(.system(size: 13)).monospacedDigit().foregroundStyle(Color.quiet)
+            .font(JournalStyle.TypeStyle.label).monospacedDigit().foregroundStyle(Color.quiet)
         }
+        .padding(.horizontal, JournalStyle.Space.tight)
+        .padding(.bottom, JournalStyle.Space.medium)
     }
 
     @ViewBuilder private func counts(_ topic: TagLibrary.Topic) -> some View {
@@ -319,63 +357,23 @@ struct TopicManager: View {
         if topic.linked > 0 { Label("双链 \(topic.linked) 条", systemImage: JournalIcon.link) }
     }
 
-    private func previews(_ entries: [JournalEntry]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("最近关联").font(.system(size: 15, weight: .semibold)).padding(.bottom, JournalStyle.Space.tight)
-            ForEach(entries) { item in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 7) {
-                        Text(verbatim: item.day).monospacedDigit()
-                        if let mood = item.mood { Text(verbatim: mood) }
-                        if item.isStarred { Image(systemName: JournalIcon.starred).foregroundStyle(Color.honey) }
-                    }.font(.caption).foregroundStyle(Color.quiet)
-                    Text(verbatim: String(item.text.prefix(140))).lineLimit(2).lineSpacing(3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }.font(JournalStyle.TypeStyle.body).padding(.vertical, JournalStyle.Space.medium)
-                if item.id != entries.last?.id { Color.hairline.frame(height: 1) }
-            }
-        }
-    }
-
     private func actions(_ topic: TagLibrary.Topic, library: TagLibrary) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("批量管理").font(.system(size: 15, weight: .semibold))
-            VStack(spacing: 0) {
-                if topic.tagged > 0 {
-                    operation("仅移除标签", icon: JournalIcon.removeTag,
-                              caption: "从 \(topic.tagged) 条记录中移除标签，保留正文、子标签和双链。") {
-                        pending = Confirmation(action: .removeTag, topic: topic, library: library)
-                    }.accessibilityIdentifier("topic-remove")
-                    Color.hairline.frame(height: 1)
-                }
-                operation("将关联记录移入回收站", icon: JournalIcon.trash,
-                          caption: "移动全部 \(topic.count) 条关联记录，可在回收站恢复。") {
-                    pending = Confirmation(action: .trash, topic: topic, library: library)
-                }.accessibilityIdentifier("topic-trash")
+        Menu {
+            if topic.tagged > 0 {
+                Button("仅移除标签", systemImage: JournalIcon.removeTag) {
+                    pending = Confirmation(action: .removeTag, topic: topic, library: library)
+                }.accessibilityIdentifier("topic-remove")
             }
-            .padding(.horizontal, 14).background(Color.paper, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.hairline))
-            if changesUnavailable && !busy && results?.request == request {
-                Text(book.readOnly ? "日记库为只读，暂时无法修改。" : "请等当前编辑、导入或同步结束后再试。")
-                    .foregroundStyle(Color.quiet).font(.footnote)
-            }
+            Button("将关联记录移入回收站", systemImage: JournalIcon.trash, role: .destructive) {
+                pending = Confirmation(action: .trash, topic: topic, library: library)
+            }.accessibilityIdentifier("topic-trash")
+        } label: {
+            JournalMenuLabel(title: "批量管理")
         }
-    }
-
-    private func operation(_ label: String, icon: String, caption: String,
-                           action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 11) {
-                Image(systemName: icon).font(.system(size: 16)).frame(width: 22)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: label).font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ink)
-                    Text(verbatim: caption).font(.footnote)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: JournalIcon.forward).font(.caption.weight(.semibold))
-            }
-            .foregroundStyle(Color.quiet).padding(.vertical, 14).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(label).accessibilityHint(caption)
-            .disabled(changesUnavailable)
+        .quietMenu().fixedSize()
+        .accessibilityIdentifier("topic-actions")
+        .disabled(changesUnavailable)
+        .help(changesUnavailable ? "只读、编辑或同步期间无法批量管理" : "批量管理关联记录")
     }
 
     private func refresh(_ state: Request) async {
@@ -387,7 +385,7 @@ struct TopicManager: View {
         let result = await Task.detached(priority: .userInitiated) {
             Results(library: cache ?? TagLibrary(entries: entries), request: state)
         }.value
-        guard !Task.isCancelled, request == state else { return }
+        guard !Task.isCancelled, book.editing == nil, request == state else { return }
         if let selected, result.byName[selected] == nil { self.selected = nil }
         results = result
     }

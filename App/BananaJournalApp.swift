@@ -10,6 +10,10 @@ struct BananaJournalApp: App {
     @AppStorage("appearance") private var appearance = JournalAppearance.system
     #if os(macOS)
     @StateObject private var updates = JournalUpdates()
+    private var canCheckForUpdates: Bool {
+        updates.canCheck && !book.resettingWorkspace && !book.importing && !book.savingBatch
+    }
+
     @AppStorage("writingSize") private var writingSize = JournalStyle.defaultWritingSize
     @AppStorage("showMenuExtra") private var showMenuExtra = true
     #endif
@@ -19,6 +23,7 @@ struct BananaJournalApp: App {
         #if os(macOS)
         Window("蕉记", id: "journal") {
             content.frame(minWidth: 760, minHeight: 535)
+                .environment(\.journalCheckForUpdates, canCheckForUpdates ? updates.check : nil)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
@@ -26,7 +31,7 @@ struct BananaJournalApp: App {
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("检查更新…") { updates.check() }
-                    .disabled(!updates.canCheck || book.resettingWorkspace || book.importing || book.savingBatch)
+                    .disabled(!canCheckForUpdates)
                 Toggle("自动检查更新", isOn: Binding(
                     get: { updates.automatic }, set: { updates.setAutomatic($0) }
                 ))

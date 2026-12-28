@@ -2,18 +2,17 @@ import SwiftUI
 import JournalCore
 
 enum JournalPage: String {
-    case journal = "日记", topics = "标签管理", graph = "知识图谱", discovery = "发现"
+    case journal = "日记", topics = "标签管理", todos = "待办事项", graph = "知识图谱", discovery = "发现"
 }
 
 enum Feed: Equatable {
-    case all, starred, unfiled, tasks, trash, day(String), topic(String)
+    case all, starred, unfiled, trash, day(String), topic(String)
 
     var title: String {
         switch self {
         case .all: "全部记录"
         case .starred: "星标记录"
         case .unfiled: "待整理"
-        case .tasks: "待办事项"
         case .trash: "回收站"
         case .day: "当日记录"
         case let .topic(name): name
@@ -79,7 +78,20 @@ final class Notebook {
     }
 
     private(set) var unfiled = Set<UUID>()
-    private(set) var tasks = Set<UUID>()
+    struct OpenTodo: Identifiable, Hashable, Sendable {
+        struct ID: Hashable, Sendable {
+            let entryID: UUID
+            let line: Int
+        }
+
+        let entryID: UUID
+        let entryDay: String
+        let sourceRevision: UUID
+        let todo: JournalTodo
+        var id: ID { ID(entryID: entryID, line: todo.line) }
+    }
+
+    private(set) var openTodos = [OpenTodo]()
     var showWeek = false
     private(set) var entries: [JournalEntry] = []
     private(set) var days = Set<String>()
@@ -88,8 +100,12 @@ final class Notebook {
         let tags: Set<String>
         let all: Set<String>
         let cited: [UUID]
+        let todos: [JournalTodo]
+        // Shared by the tasks parsed from this exact version of the text.
+        let sourceRevision = UUID()
 
         init(_ entry: JournalEntry) {
+            todos = JournalTodo.open(in: entry.text)
             tags = Set(entry.tags)
             all = tags.union(entry.topics)
             cited = JournalReference.targets(in: entry.text).filter { $0 != entry.id }
@@ -280,6 +296,28 @@ final class Notebook {
         catch { problem = "草稿未能保存，请检查可用空间。" }
     }
 
+    func completeTodo(_ item: OpenTodo) {
+        updateTodo(item) { JournalTodo.completing(in: $0, line: item.todo.line) }
+    }
+
+    func scheduleTodo(_ item: OpenTodo, day: String?, time: String?) {
+        updateTodo(item) { JournalTodo.scheduling(in: $0, line: item.todo.line, day: day, time: time) }
+    }
+
+    private func updateTodo(_ item: OpenTodo, transform: (String) -> String) {
+        // A date picker may have stayed open through an iCloud refresh. Never
+        // toggle a different checkbox that has moved onto the original line.
+        guard canNavigate, !readOnly, !syncing, let entry = referenceTarget(item.entryID),
+              let links = topicsByEntry[item.entryID], links.sourceRevision == item.sourceRevision,
+              links.todos.contains(item.todo) else {
+            message = "暂时无法修改这条待办，请重新选择。"
+            return
+        }
+        let text = transform(entry.text)
+        guard text != entry.text else { return }
+        change(entry.id) { $0.text = text }
+    }
+
     func startEditing(_ entry: JournalEntry) {
         guard editing == nil, entry.deletedAt == nil, mediaImports == 0 else { return }
         focusEditor = false
@@ -300,7 +338,7 @@ final class Notebook {
     private struct Catalog: Sendable {
         let entries: [JournalEntry]
         var days = Set<String>()
-        var tasks = Set<UUID>()
+        var openTodos = [OpenTodo]()
         var unfiled = Set<UUID>()
         var lookup = [UUID: References]()
         var positions = [UUID: Int]()
@@ -310,7 +348,7 @@ final class Notebook {
         var frequent = [String]()
 
         init(_ values: [JournalEntry], previous: [UUID: String] = [:],
-             linksByID: [UUID: References] = [:], open: Set<UUID> = []) {
+             linksByID: [UUID: References] = [:]) {
             entries = values.sorted(by: JournalEntry.newestFirst)
             for (position, entry) in entries.enumerated() where entry.deletedAt == nil {
                 positions[entry.id] = position
@@ -318,10 +356,12 @@ final class Notebook {
                 let links: References
                 if let cached = linksByID[entry.id], previous[entry.id] == entry.text {
                     links = cached
-                    if open.contains(entry.id) { tasks.insert(entry.id) }
                 } else {
                     links = References(entry)
-                    if entry.hasOpenTasks { tasks.insert(entry.id) }
+                }
+                for todo in links.todos {
+                    openTodos.append(OpenTodo(entryID: entry.id, entryDay: entry.day,
+                                              sourceRevision: links.sourceRevision, todo: todo))
                 }
                 if links.all.isEmpty { unfiled.insert(entry.id) }
                 taggedNames.formUnion(links.tags)
@@ -329,15 +369,16 @@ final class Notebook {
                 for target in links.cited { backlinks[target, default: []].append(entry.id) }
                 for name in links.all { topics[name, default: 0] += 1 }
             }
+            // The sidebar reveals this ranking in batches as the user requests more.
             frequent = topics.sorted { a, b in
                 a.value == b.value ? a.key < b.key : a.value > b.value
-            }.prefix(5).map(\.key)
+            }.map(\.key)
         }
     }
 
     private func index(_ values: [JournalEntry]) {
         let previous = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.text) })
-        install(Catalog(values, previous: previous, linksByID: topicsByEntry, open: tasks))
+        install(Catalog(values, previous: previous, linksByID: topicsByEntry))
     }
 
     private func install(_ catalog: Catalog, rebuild: Bool = false) {
@@ -346,7 +387,7 @@ final class Notebook {
         protectPublishedMedia(catalog.entries)
         libraryRevision += 1
         entries = catalog.entries
-        tasks = catalog.tasks
+        openTodos = catalog.openTodos
         days = catalog.days
         unfiled = catalog.unfiled
         topicsByEntry = catalog.lookup
@@ -416,7 +457,6 @@ final class Notebook {
             switch feed {
             case .starred: if !entry.isStarred { return false }
             case .unfiled: if !unfiled.contains(entry.id) { return false }
-            case .tasks: if !tasks.contains(entry.id) { return false }
             case .day(let key): if key != entry.day { return false }
             case .topic(let name): if topicsByEntry[entry.id]?.all.contains(name) != true { return false }
             default: break
