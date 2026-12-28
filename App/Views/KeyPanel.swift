@@ -24,8 +24,10 @@ struct KeyPanel: View {
     private var modelChoices: [String] { catalog ?? provider.presets }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
+        VStack(alignment: .leading, spacing: 0) {
             JournalSheetHeader(title: "关联洞察") { dismiss() }
+                .padding(.horizontal, JournalStyle.sheetInset)
+                .padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.Space.medium)
             ScrollView {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
                     journalAccess
@@ -46,30 +48,34 @@ struct KeyPanel: View {
                 .font(JournalStyle.TypeStyle.body)
                 .foregroundStyle(Color.quiet)
                 .lineSpacing(3)
+                .padding(.horizontal, JournalStyle.sheetInset)
                 .journalScrollContent()
             }
             .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
-            if let failure {
-                Text(failure).font(.callout).foregroundStyle(Color.destructive)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                if configured {
-                    Button(role: .destructive) { removing = true } label: {
-                        Text("移除密钥").font(JournalStyle.TypeStyle.action).foregroundStyle(Color.destructive)
-                            .padding(.horizontal, JournalStyle.Space.small)
-                            .frame(minHeight: JournalStyle.actionHeight)
-                    }
-                    .buttonStyle(JournalActionStyle(hover: .destructive.opacity(0.08), pressed: .destructive.opacity(0.15)))
-                    .disabled(request != nil)
+            VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
+                if let failure {
+                    Text(failure).font(.callout).foregroundStyle(Color.destructive)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                Button(key.isEmpty ? "保存设置" : "保存密钥", action: save)
-                    .buttonStyle(JournalButton())
-                    .disabled(request != nil || destination.model.isEmpty)
+                HStack {
+                    if configured {
+                        Button(role: .destructive) { removing = true } label: {
+                            Text("移除密钥").font(JournalStyle.TypeStyle.action).foregroundStyle(Color.destructive)
+                                .padding(.horizontal, JournalStyle.Space.small)
+                                .frame(minHeight: JournalStyle.actionHeight)
+                        }
+                        .buttonStyle(JournalActionStyle(hover: .destructive.opacity(0.08), pressed: .destructive.opacity(0.15)))
+                        .disabled(request != nil)
+                    }
+                    Spacer()
+                    Button(key.isEmpty ? "保存设置" : "保存密钥", action: save)
+                        .buttonStyle(JournalButton())
+                        .disabled(request != nil || destination.model.isEmpty)
+                }
             }
+            .padding(.horizontal, JournalStyle.sheetInset)
+            .padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.sheetInset)
         }
-        .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
         .sheetSize(480, 604)
         .foregroundStyle(Color.ink).tint(Color.leaf)
         .onAppear { select(InsightPreferences.load(in: book.insightDefaults).provider) }

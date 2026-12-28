@@ -107,6 +107,12 @@ enum JournalStyle {
         static let sheetHeight: CGFloat = 558
     }
 
+    enum Review {
+        static let width: CGFloat = 472
+        static let plotHeight: CGFloat = 64
+        static let barWidth: CGFloat = 20
+    }
+
     static let topicSplit: CGFloat = 640
     #if os(macOS)
     static let topicBrowserSplit: CGFloat = 496

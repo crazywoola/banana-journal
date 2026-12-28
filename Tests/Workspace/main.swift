@@ -1,5 +1,6 @@
 import Foundation
 import JournalCore
+import SwiftUI
 
 // Each test has independent ephemeral preferences. No registered suite, keychain,
 // app scene, security-scoped bookmark, or sync operation is used by this runner.
@@ -527,6 +528,55 @@ private enum WorkspaceChecks {
         try await waitForIndex(last)
     }
 
+    // Reproduce the full four-topic review with macOS set to always show scrollbars.
+    // Render into an offscreen window and measure the primary button's actual insets.
+    static func reviewLayout(_ root: URL) async throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let now = Date()
+        let prior = CalendarDay.calendar.date(byAdding: .day, value: -1, to: now)!
+        let entries = (0..<18).map { i in
+            JournalEntry(day: CalendarDay.key(i < 15 ? now : prior),
+                         text: "[[Topic \(i % 4)]]" + (i == 0 ? "\n- [ ] Read" : ""))
+        }
+        try JournalDisk(directory: root).save(entries)
+        let book = Notebook(directory: root, preferences: prefs())
+        try expect(WeekReview(entries: book.entries, now: now).topics.count == 4, "Four review topics")
+        let host = NSHostingView(rootView: ReviewPanel().environment(book).environment(\.colorScheme, .light))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        defer { window.contentView = nil }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while host.fittingSize.height < 400 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        window.setContentSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        func hasScroll(_ view: NSView) -> Bool {
+            view is NSScrollView || view.subviews.contains(where: hasScroll)
+        }
+        try expect(!hasScroll(host), "The weekly review must fit without scrolling")
+        try expect((400...535).contains(host.bounds.height), "Full review fits the minimum Mac window")
+        guard let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            throw Failure(description: "Unable to render weekly review")
+        }
+        host.cacheDisplay(in: host.bounds, to: image)
+        let scale = CGFloat(image.pixelsWide) / host.bounds.width
+        func filled(right: CGFloat, bottom: CGFloat) -> Bool {
+            let x = image.pixelsWide - 1 - Int(right * scale)
+            let y = image.pixelsHigh - 1 - Int(bottom * scale)
+            guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+            return color.alphaComponent > 0.9 && color.greenComponent > color.redComponent + 0.1
+        }
+        let inset = JournalStyle.sheetInset
+        try expect(!filled(right: inset + 20, bottom: inset - 2) && filled(right: inset + 20, bottom: inset + 2),
+                   "Weekly review action has a bottom margin")
+        try expect(!filled(right: inset - 2, bottom: inset + 18) && filled(right: inset + 2, bottom: inset + 18),
+                   "Weekly review action has a trailing margin")
+        try await waitForIndex(book)
+    }
+
     static func main() async {
         do {
             let root = URL(filePath: files.currentDirectoryPath, directoryHint: .isDirectory)
@@ -549,6 +599,7 @@ private enum WorkspaceChecks {
             try await refusals(root.appending(path: "rejection"), outside: external)
             try await corruptDatabase(root.appending(path: "bad-db"))
             try await detachedFolder(root.appending(path: "cloud-local"), remote: remote.deletingLastPathComponent())
+            try await reviewLayout(root.appending(path: "weekly-review"))
             try expect(try Data(contentsOf: external) == marker, "Mock remote changed")
             try expect(try files.contentsOfDirectory(atPath: remote.path) == ["remote.md"], "Mock remote gained files")
             print("Workspace integration: \(checks) checks passed")

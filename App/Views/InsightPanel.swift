@@ -210,15 +210,18 @@ struct InsightPanel: View {
         let filter = Filter(query: query, revision: book.libraryRevision)
         let chosen = ids
         return VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
-            HStack {
-                Text("添加记录").font(JournalStyle.TypeStyle.sheetTitle).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button("完成") { choosing = false }.buttonStyle(JournalButton())
+            VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
+                HStack {
+                    Text("添加记录").font(JournalStyle.TypeStyle.sheetTitle).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("完成") { choosing = false }.buttonStyle(JournalButton())
+                }
+                JournalSearchField(title: "搜索正文或日期", text: $query, focused: $searching)
+                Text("已选 \(selected.count)/\(JournalInsights.maxEntries) 条，\(total)/\(JournalInsights.maxCharacters) 字。单条最多 \(JournalInsights.maxEntryCharacters) 字。")
+                    .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+                if let issue { Text(issue).font(.callout).foregroundStyle(Color.caution) }
             }
-            JournalSearchField(title: "搜索正文或日期", text: $query, focused: $searching)
-            Text("已选 \(selected.count)/\(JournalInsights.maxEntries) 条，\(total)/\(JournalInsights.maxCharacters) 字。单条最多 \(JournalInsights.maxEntryCharacters) 字。")
-                .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
-            if let issue { Text(issue).font(.callout).foregroundStyle(Color.caution) }
+            .padding(.horizontal, JournalStyle.sheetInset)
             ScrollView {
                 LazyVStack(spacing: JournalStyle.Space.tight) {
                     if let matches {
@@ -228,6 +231,7 @@ struct InsightPanel: View {
                         ProgressView("正在本机查找…").controlSize(.small).padding()
                     }
                 }
+                .padding(.horizontal, JournalStyle.sheetInset)
                 .journalScrollContent()
             }
             .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
@@ -247,7 +251,7 @@ struct InsightPanel: View {
             }
             .onDisappear { matches = nil }
         }
-        .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
+        .padding(.vertical, JournalStyle.Space.regular)
         .sheetSize(472, 540)
         .foregroundStyle(Color.ink).background(Color.canvas).tint(Color.leaf)
     }
@@ -332,7 +336,8 @@ struct InsightPanel: View {
                 }
             }
         }
-        .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.medium)
+        .padding(.horizontal, JournalStyle.sheetInset)
+        .padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.sheetInset)
     }
 
     private func toggle(_ item: JournalEntry) {

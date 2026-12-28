@@ -20,8 +20,10 @@ struct EntryReferencePicker: View {
         let request = Search(query: query, revision: book.libraryRevision)
         VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
             JournalSheetHeader(title: "引用日记") { dismiss() }
+                .padding(.horizontal, JournalStyle.sheetInset)
             JournalSearchField(title: "搜索正文或日期", text: $query, focused: $searching,
                                identifier: "reference.search")
+                .padding(.horizontal, JournalStyle.sheetInset)
             if completed != request {
                 ProgressView().controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -31,6 +33,7 @@ struct EntryReferencePicker: View {
                                        description: Text(query.isEmpty ? "写下并保存一条记录后，就可以在这里引用它。" :
                                                             "试试其他关键词，或用 2026-01 这样的日期查找。"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, JournalStyle.sheetInset)
             } else {
                 HStack(spacing: JournalStyle.Space.small) {
                     Text(query.isEmpty ? "最近记录" : "搜索结果")
@@ -38,6 +41,7 @@ struct EntryReferencePicker: View {
                 }
                 .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
                 .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, JournalStyle.sheetInset)
                 ScrollView {
                     LazyVStack(spacing: JournalStyle.Space.tight) {
                         ForEach(results, id: \.self) { id in
@@ -48,14 +52,16 @@ struct EntryReferencePicker: View {
                                 }
                             }
                         }
-                    }.journalScrollContent()
+                    }
+                    .padding(.horizontal, JournalStyle.sheetInset)
+                    .journalScrollContent()
                 }
                 .id(request)
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
             }
         }
-        .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
+        .padding(.vertical, JournalStyle.Space.regular)
         .sheetSize(480, 490)
         .task(id: request) {
             if !request.query.isEmpty {
@@ -137,6 +143,7 @@ struct EntryReferenceReader: View {
                 }
                 JournalSheetHeader(title: "关联日记") { dismiss() }
             }
+            .padding(.horizontal, JournalStyle.sheetInset)
             if let entry = book.referenceTarget(current) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
@@ -158,16 +165,19 @@ struct EntryReferenceReader: View {
                         }
                         related("引用", icon: JournalIcon.reference, ids: book.citations(from: current))
                         related("被引用", icon: JournalIcon.backlink, ids: book.citations(to: current))
-                    }.journalScrollContent()
+                    }
+                    .padding(.horizontal, JournalStyle.sheetInset)
+                    .journalScrollContent()
                 }
                 .id(current).scrollBounceBehavior(.basedOnSize)
             } else {
                 ContentUnavailableView("原记录不可用", systemImage: JournalIcon.journal,
                                        description: Text("请检查回收站，或等待对应的日记同步到本机。"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, JournalStyle.sheetInset)
             }
         }
-        .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
+        .padding(.vertical, JournalStyle.Space.regular)
         .sheetSize(540, 500)
     }
 

@@ -155,6 +155,98 @@ final class JournalUITests: XCTestCase {
         XCTAssertFalse(welcome.exists)
         XCTAssertEqual(app.buttons.matching(identifier: "行内编辑").count, 1)
     }
+
+    @MainActor
+    private func openWeekReview(draft: String? = nil) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 12))
+        editor.tap()
+        editor.typeText("Walk #garden #park [[river]] [[trail]]")
+        app.buttons["save-entry"].tap()
+        if let draft {
+            editor.tap()
+            editor.typeText(draft)
+            XCTAssertEqual(editor.value as? String, draft)
+        }
+        app.buttons["打开侧边栏"].tap()
+        app.buttons["一周回顾"].tap()
+        XCTAssertTrue(app.buttons["review.compose"].waitForExistence(timeout: 6))
+        return app
+    }
+
+    @MainActor
+    func testWeekReviewFourTopicsLayoutAndCompose() throws {
+        let app = openWeekReview()
+        let panel = app.descendants(matching: .any)["review.panel"].firstMatch
+        let chart = app.descendants(matching: .any)["review.chart"].firstMatch
+        let compose = app.buttons["review.compose"]
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        XCTAssertTrue(chart.waitForExistence(timeout: 5))
+        XCTAssertTrue(compose.isHittable)
+        let footer = compose.frame
+        // The accessibility container encloses its children, excluding padding.
+        // Use the scroll viewport to verify the action is outside the document.
+        let viewport = panel.scrollViews.firstMatch
+        XCTAssertTrue(viewport.waitForExistence(timeout: 3))
+        XCTAssertEqual(footer.minY - viewport.frame.maxY, 16, accuracy: 1)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let bottomGap = app.frame.maxY - footer.maxY
+            XCTAssertGreaterThanOrEqual(bottomGap, 20)
+            XCTAssertLessThanOrEqual(bottomGap, 80)
+        }
+
+        let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'review.day.'"))
+            .allElementsBoundByIndex
+        XCTAssertEqual(days.count, 7)
+        XCTAssertEqual(Set(days.map(\.identifier)).count, 7)
+        let bounds = chart.frame.insetBy(dx: -1, dy: -1)
+        for day in days {
+            XCTAssertTrue(day.isHittable, day.identifier)
+            XCTAssertTrue(bounds.contains(day.frame), day.identifier)
+        }
+
+        let names = ["garden", "park", "river", "trail"]
+        for name in names {
+            let topic = app.buttons["review.topic." + name]
+            // Short phones can scroll the topics while the action stays in reach.
+            if !topic.exists || !topic.isHittable || topic.frame.maxY > footer.minY {
+                viewport.swipeUp()
+            }
+            XCTAssertTrue(topic.waitForExistence(timeout: 3) && topic.isHittable, name)
+            XCTAssertLessThanOrEqual(topic.frame.maxY, footer.minY, name)
+        }
+        XCTAssertEqual(compose.frame.minY, footer.minY, accuracy: 1)
+        XCTAssertTrue(compose.isHittable)
+        compose.tap()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        let text = try XCTUnwrap(editor.value as? String)
+        XCTAssertTrue(text.hasPrefix("## 一周回顾 #周记"))
+        for name in names { XCTAssertTrue(text.contains("[[\(name)]]")) }
+        XCTAssertTrue(app.buttons["save-entry"].isEnabled)
+    }
+
+    @MainActor
+    func testWeekReviewAppendsOutlineToExistingDraft() throws {
+        let draft = "Keep this thought"
+        let app = openWeekReview(draft: draft)
+        let compose = app.buttons["review.compose"]
+        XCTAssertTrue(compose.label.contains("草稿"))
+        XCTAssertTrue(compose.isHittable)
+        compose.tap()
+        XCTAssertTrue(compose.waitForNonExistence(timeout: 5))
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        let text = try XCTUnwrap(editor.value as? String)
+        XCTAssertTrue(text.hasPrefix(draft + "\n\n## 一周回顾 #周记"))
+        XCTAssertEqual(text.components(separatedBy: "## 一周回顾").count, 2)
+        XCTAssertTrue(text.contains("[[trail]]"))
+    }
     #endif
 
     @MainActor
@@ -475,8 +567,8 @@ final class JournalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["标为未完成"].waitForExistence(timeout: 5))
         app.buttons["打开侧边栏"].tap()
         app.buttons["一周回顾"].tap()
-        XCTAssertTrue(app.buttons["写一篇周记"].waitForExistence(timeout: 6))
-        app.buttons["写一篇周记"].tap()
+        XCTAssertTrue(app.buttons["review.compose"].waitForExistence(timeout: 6))
+        app.buttons["review.compose"].tap()
         XCTAssertTrue(app.buttons["save-entry"].waitForExistence(timeout: 5))
         XCTAssertTrue((editor.value as? String)?.contains("[[Books]]") == true)
     }
