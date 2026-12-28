@@ -16,7 +16,10 @@ const examples = [
 const entries = [...examples]
 let filter = 'all'
 let topic = ''
-let english = new URL(location.href).searchParams.get('lang') === 'en'
+const requestedLanguage = new URL(location.href).searchParams.get('lang')
+const browserLanguage = navigator.languages?.[0] || navigator.language || 'zh'
+let english = requestedLanguage === 'en' ||
+  (requestedLanguage !== 'zh' && !/^zh(?:-|$)/i.test(browserLanguage))
 const t = (zh, en) => english ? en : zh
 const content = entry => entry.body ?? t(entry.zh, entry.en)
 const tokens = /#([\p{L}\p{M}\p{N}_/-]+)|\[\[([^\]\n]+)\]\]/gu
@@ -119,6 +122,14 @@ function select(id, name = '') {
   feed.scrollTop = 0
 }
 
+function selectSubtitles() {
+  // Chinese titles are part of the film. Translate them on the English page.
+  for (const option of film.querySelectorAll('track')) {
+    option.default = english && option.srclang === 'en'
+    option.track.mode = option.default ? 'showing' : 'disabled'
+  }
+}
+
 function localize() {
   const locale = t('zh-Hans', 'en')
   document.documentElement.lang = locale
@@ -136,15 +147,12 @@ function localize() {
   for (const link of document.querySelectorAll('.guide')) {
     link.href = 'https://github.com/crazywoola/banana-journal/blob/main/' + t('README.md', 'README.en.md')
   }
-  byId('language').href = t('?lang=en', './')
+  byId('language').href = t('?lang=en', '?lang=zh') + location.hash
   byId('language').lang = t('en', 'zh-Hans')
   byId('language').querySelector('span').textContent = t('EN', '中文')
   byId('card-art').alt = t('卡片示例。同一座桥，每一天的光都不一样。我在河边多站了一会儿，等一只白鹭落下来。',
     'Sample card. The light on this bridge changes every day. I lingered by the river, waiting for an egret to land.')
-  // Chinese titles are part of the film. Translate them on the English page.
-  for (const track of film.textTracks) {
-    track.mode = english && track.language === 'en' ? 'showing' : 'disabled'
-  }
+  selectSubtitles()
   const date = new Date()
   byId('date').textContent = date.toLocaleDateString(locale, { month: 'long', day: 'numeric' })
   byId('weekday').textContent = date.toLocaleDateString(locale, { weekday: 'long' })
@@ -185,6 +193,8 @@ function startFilm() {
 }
 film.controls = false
 playFilm.hidden = false
+// WebKit can reset subtitle modes when switching the player to the local blob.
+film.addEventListener('loadedmetadata', selectSubtitles, { once: true })
 document.querySelector('.watch').addEventListener('click', event => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   startFilm()
@@ -204,8 +214,7 @@ byId('language').onclick = event => {
   event.preventDefault()
   english = !english
   const url = new URL(location.href)
-  if (english) url.searchParams.set('lang', 'en')
-  else url.searchParams.delete('lang')
+  url.searchParams.set('lang', t('zh', 'en'))
   history.replaceState(null, '', url)
   if (filter === 'topic') filter = 'all'
   localize()

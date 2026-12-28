@@ -6,6 +6,8 @@
   <title>蕉记 · Banana Journal — Mac 与 iPhone 上的 Markdown 日记</title>
   <meta name="description" content="蕉记是一款免费开源的原生日记应用。随手写下想法，引用过去的日记，按天保存在自己的 Markdown 文件里。">
   <meta name="theme-color" content="#faf9f3">
+  <link rel="canonical" href="https://banana.verismo.work/">
+  <meta property="og:url" content="https://banana.verismo.work/">
   <link rel="icon" href="assets/mark.png">
   <link rel="apple-touch-icon" href="assets/app.png">
   <link rel="stylesheet" href="style.css">
@@ -53,12 +55,12 @@
         </h1>
         <p data-en="Keep notes, photos and videos together on Mac and iPhone. Each day gets a Markdown file of its own.">在 Mac 和 iPhone 上随手记下想法，添一张照片或一段视频。每天一份 Markdown，留在自己手里。</p>
         <div class="actions">
-          <a class="download" href="https://github.com/crazywoola/banana-journal/releases/download/v1.5.1/BananaJournal-1.5.1-universal.dmg">
+          <a class="download" href="https://github.com/crazywoola/banana-journal/releases/download/v1.6.0/BananaJournal-1.6.0-universal.dmg">
             <svg aria-hidden="true"><use href="#apple"/></svg><span data-en="Download for Mac">下载 Mac 版</span>
           </a>
           <a href="#video" class="watch"><svg aria-hidden="true"><use href="#play"/></svg><span data-en="Watch demo">观看视频</span><small>1:03</small></a>
         </div>
-        <div class="requirements"><a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.5.1">v1.5.1</a> · macOS 14+ · <span data-en="Apple silicon &amp; Intel">Apple 芯片与 Intel</span></div>
+        <div class="requirements"><a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.6.0">v1.6.0</a> · macOS 14+ · <span data-en="Apple silicon &amp; Intel">Apple 芯片与 Intel</span></div>
       </div>
       <img class="painting" src="assets/hills.png" width="2172" height="724" fetchpriority="high" alt="">
     </section>
@@ -125,32 +127,40 @@
       <div class="changes">
         <div class="release-title">
           <h2 id="updates" data-en="What’s new">最新功能</h2>
-          <a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.5.1"><span data-en="v1.5.1 notes">v1.5.1 更新说明</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.6.0"><span data-en="v1.6.0 notes">v1.6.0 更新说明</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
         <ul>
           <li>
             <svg viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#fae5a4" stroke="none" d="M4 29Q-1 12 16 6Q35 0 43 17T34 42Q12 50 4 29"/>
-              <rect x="10" y="12" width="28" height="25" rx="4"/><path d="M17 9v6m14-6v6m-21 5h28m-21 5h1m5 0h1m5 0h1m-13 6h1m5 0h1"/><circle cx="30" cy="31" r="2.5" fill="currentColor"/>
+              <path fill="#dce7ec" stroke="none" d="M5 21Q6 6 22 5T44 20Q48 39 29 42T5 21"/>
+              <rect x="10" y="10" width="28" height="28" rx="6"/><path d="m16 24 6 6 10-12"/>
             </svg>
-            <div><h3 data-en="More room to write">给文字多留一点空间</h3>
-            <p data-en="Extra scrollbars are gone from the calendar and editor. Long entries still scroll, and their lines stay put as you type.">日历和输入框收起了多余的滚动条。长文照常滚动，写满一屏时也不会突然重新换行。</p></div>
+            <div><h3 data-en="Turn a line into a task">写下一行，记个待办</h3>
+            <p data-en="Write “- [ ] Send the weekly report” in your journal. The Tasks page lists open tasks so you can schedule them or check them off.">在日记里写下「- [ ] 写周报」。「待办事项」页汇总未完成的任务，可以安排日期和时间，做完直接勾选。</p></div>
+          </li>
+          <li>
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="#fae5a4" stroke="none" d="M4 29Q-1 12 16 6Q35 0 43 17T34 42Q12 50 4 29"/>
+              <rect x="8" y="12" width="32" height="25" rx="4"/><path d="M19 12v25M12 19h3m-3 5h3m-3 5h3m9-10h7m-7 5h11m-11 5h9"/>
+            </svg>
+            <div><h3 data-en="Read by topic">左边选主题，右边读日记</h3>
+            <p data-en="Pick a topic in Tag Manager to read full entries alongside it. Markdown looks just as it does in your journal.">在「标签管理」里选个主题，就能在旁边读到相关日记的全文。Markdown 排版和日记页一致。</p></div>
           </li>
           <li>
             <svg viewBox="0 0 48 48" aria-hidden="true">
               <path fill="#d9e7cb" stroke="none" d="M3 24Q5 6 20 4T44 18Q49 35 31 42T3 24"/>
-              <circle cx="21" cy="20" r="11"/><path d="m29 28 9 9M15 20h12m-12 5h7m-7-10h8"/>
+              <rect x="10" y="12" width="28" height="25" rx="4"/><path d="M17 9v6m14-6v6m-21 5h28m-21 5h1m5 0h1m5 0h1m-13 6h1m5 0h1"/><circle cx="30" cy="31" r="2.5" fill="currentColor"/>
             </svg>
-            <div><h3 data-en="Keep editing as you search">搜索刷新，编辑继续</h3>
-            <p data-en="Your edit stays open when results refresh. If a draft belongs to another day, you can change its date before saving.">搜索结果更新时，正在修改的日记仍留在原处。草稿日期与当前选择不同时，保存前可一键更改。</p></div>
+            <div><h3 data-en="Jump to a day or a topic">按主题找，也能按天翻</h3>
+            <p data-en="The sidebar lists your 12 most used topics. Choose Show More for the next 12, or use the calendar button to pick a date.">侧栏先列出最常用的 12 个主题。点「显示更多」看下一批，点标题旁的日历按钮跳到某一天。</p></div>
           </li>
           <li>
             <svg viewBox="0 0 48 48" aria-hidden="true">
               <path fill="#f5dac7" stroke="none" d="M3 22Q8 3 27 5T45 26Q40 46 19 43T3 22"/>
-              <path d="M14 13 34 9l5 25-4 1"/><rect x="11" y="14" width="21" height="24" rx="3"/><path d="M17 22h10m-10 5h6"/>
+              <circle cx="21" cy="20" r="11"/><path d="m29 28 9 9M15 20h12m-12 5h7m-7-10h8"/>
             </svg>
-            <div><h3 data-en="Preview the whole card">分享前先看完整卡片</h3>
-            <p data-en="Tall cards fit the preview. Tap to zoom in and check the details, then share a PNG without changing your entry.">长卡片会自动缩放，点一下就能放大检查细节。挑好摘录再分享 PNG，原文保持不变。</p></div>
+            <div><h3 data-en="See where you are">看清正在操作的位置</h3>
+            <p data-en="On Mac, the search field keeps its green outline as you type. Topics in the graph sidebar turn light green on hover.">在 Mac 上输入时，搜索框的绿色边框始终清晰。鼠标移到知识图谱右栏的主题上时，浅绿色底纹会标出当前行。</p></div>
           </li>
         </ul>
       </div>
@@ -222,11 +232,11 @@
         </details>
         <details>
           <summary><span data-en="How do I install and update on Mac?">Mac 上如何安装和更新？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Download the DMG and drag Banana Journal into Applications. On version 1.4.0 or later, use Check for Updates in the app menu. Sparkle checks GitHub for new releases.">下载 DMG 后，把「蕉记」拖入「应用程序」。从 1.4.0 起，可从应用菜单检查更新，Sparkle 会从 GitHub 查找新版本。</p>
+          <p data-en="Open the DMG and drag Banana Journal into Applications. Settings shows the version and build number and lets you check for updates. From 1.4 onward, you can also check from the app menu.">打开 DMG，把「蕉记」拖入「应用程序」。在「设置」里可以查看版本号和构建号，点「检查更新」获取新版本。从 1.4 起也可以在应用菜单里检查更新。</p>
         </details>
         <details id="iphone">
           <summary><span data-en="How can I use it on iPhone?">如何在 iPhone 上使用？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p><span data-en="The iPhone app currently requires iOS 17 or later and a Mac with Xcode. Build the BananaJournalIOS scheme from source and sign it with your own team. ">iPhone 版目前需要 iOS 17 或更新版本，以及装有 Xcode 的 Mac。打开源码中的工程，选择 BananaJournalIOS 方案和自己的签名团队。</span><a class="guide" href="https://github.com/crazywoola/banana-journal#readme" data-en="Build instructions">查看安装步骤</a></p>
+          <p><span data-en="Use Xcode on a Mac to build and sign BananaJournalIOS for iOS 17 or later. Settings can check for new versions. To install one, rebuild in Xcode. ">iPhone 版需要 iOS 17 或更新版本。在 Mac 上用 Xcode 打开源码工程，选择 BananaJournalIOS 方案和自己的签名团队。在「设置」里可以检查更新，安装新版仍需通过 Xcode 构建。</span><a class="guide" href="https://github.com/crazywoola/banana-journal#readme" data-en="Build instructions">查看安装步骤</a></p>
         </details>
       </div>
     </section>

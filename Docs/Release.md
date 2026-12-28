@@ -22,7 +22,7 @@ Scripts/release-mac.sh appcast .local/release/notes.txt
 
 ## Sparkle 更新
 
-从 1.4 起，Mac 应用菜单提供手动检查和自动检查开关。旧版用户需要手动安装一次。检查更新访问 [最新正式版本的更新列表](https://github.com/crazywoola/banana-journal/releases/latest/download/appcast.xml)。列表中的下载地址固定到具体标签。每次正式发布均需包含 `appcast.xml`。
+从 1.4 起，Mac 应用菜单提供手动检查和自动检查开关。旧版用户需要手动安装一次。设置页的版本号和构建号读取自应用包，手动检查与 Mac 菜单共用同一实例。iPhone 通过 GitHub 最新正式版的跳转目标检查源码版本，要求标签为 `v主版本.次版本.修订号`。Mac 检查更新访问 [最新正式版本的更新列表](https://github.com/crazywoola/banana-journal/releases/latest/download/appcast.xml)。列表中的下载地址固定到具体标签。每次正式发布均需包含 `appcast.xml`。
 
 - 在本机用 Sparkle 附带的 `generate_keys --account com.crazywoola.BananaJournal -p` 核对现有公钥。只有最初设置独立项目时才需要运行不带 `-p` 的命令生成密钥。发布私钥保存在钥匙串中，妥善保留安全备份。已有用户依赖 `Config/Mac.plist` 中的公钥，不可随意替换。
 - `appcast` 子命令先重新验证安装包，核对发布密钥，使用 `sign_update` 对附票后的 DMG 和更新列表分别签名并验签。可选的最后一个参数是公开版本说明的纯文本文件，省略时不嵌入说明。如使用自定义 Derived Data 目录，将 `SPARKLE_BIN` 设为其下 `SourcePackages/artifacts/sparkle/Sparkle/bin`。不要修改已签名的 XML 或重新打包 DMG。
@@ -39,7 +39,7 @@ Scripts/release-mac.sh appcast .local/release/notes.txt
 
 ## 静态官网
 
-[官网](https://banana-journal.pages.dev/) 使用 [Site/](../Site) 中的静态资源。Cloudflare Pages 项目为 `banana-journal`，生产分支为 `main`。只上传这一目录，请勿把仓库根目录作为部署目录。
+[官网](https://banana.verismo.work/) 使用 [Site/](../Site) 中的静态资源。Cloudflare Pages 项目为 `banana-journal`，生产分支为 `main`。只上传这一目录，请勿把仓库根目录作为部署目录。
 
 - 更新官网和中英文 README 的「最新功能」、版本号与发布说明链接。运行 `python3 Scripts/test-distribution.py` 核对链接、资源与双语字幕时间码。
 - 先用独立预览分支验证中英文页面、试写、导出和正式下载链接。打开 `/#video` 和 `/?lang=en#video`，确认点击前不加载 MP4，播放后可拖动进度，英文字幕随页面语言切换。

@@ -5,7 +5,7 @@
 
 **Banana Journal (蕉记) is an open-source Markdown journal for Mac and iPhone.** Jot down a thought and the app saves it in a daily file on your device. Write and search offline without an account. Import existing Logseq journals and optionally sync through iCloud Drive.
 
-**[Download for Mac](https://github.com/crazywoola/banana-journal/releases/download/v1.5.1/BananaJournal-1.5.1-universal.dmg)** · [Watch the 63-second demo](https://banana-journal.pages.dev/?lang=en#video)
+**[Download for Mac](https://github.com/crazywoola/banana-journal/releases/download/v1.6.0/BananaJournal-1.6.0-universal.dmg)** · [Try it online](https://banana.verismo.work/?lang=en) · [Watch the 63-second demo](https://banana.verismo.work/?lang=en#video)
 
 ## Start with one entry
 
@@ -24,7 +24,12 @@ The app interface is currently in Simplified Chinese on both platforms.
 | Mac · macOS 14 or later | Open the universal DMG and drag 蕉记 into Applications. Supports Apple silicon and Intel. From 1.4 onward, choose 蕉记 → 检查更新… to check for updates. |
 | iPhone · iOS 17 or later | Build from source with Xcode on a Mac. |
 
-**[1.5.1 release notes and checksum](https://github.com/crazywoola/banana-journal/releases/tag/v1.5.1)** · The calendar and editor hide extra scrollbars. You can keep editing while search results refresh and tap tall share cards to zoom in.
+**[1.6.0 release notes and checksum](https://github.com/crazywoola/banana-journal/releases/tag/v1.6.0)**
+
+- Write `- [ ] Send the weekly report` in a journal entry. The Tasks page (待办事项) lists open tasks. Check one off, schedule it there, or append `SCHEDULED: 2026-12-31 09:30` to the line.
+- In Tag Manager, choose a topic on the left to read full entries on the right, with the same Markdown formatting as your journal. On iPhone, tap a topic to open its entries.
+- The sidebar shows 12 frequent topics at a time. Choose Show More to see the next 12, or use the calendar button beside the heading to jump to a date.
+- On Mac, the search field has a clearer focus ring. Topics in the graph sidebar turn light green on hover. On both platforms, open Settings to see the version and build number or check for updates.
 
 ## Frequently asked questions
 
