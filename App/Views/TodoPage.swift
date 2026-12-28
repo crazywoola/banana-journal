@@ -267,6 +267,7 @@ struct TodoSchedule: View {
     @Environment(\.dismiss) private var dismiss
     let item: Notebook.OpenTodo
     @State private var date: Date
+    @State private var today = Date()
     @State private var browsedMonth: Date?
     @State private var hasTime: Bool
     @State private var time: Date
@@ -312,6 +313,9 @@ struct TodoSchedule: View {
             actions
         }
         .environment(\.calendar, CalendarDay.calendar)
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            today = Date()
+        }
         .foregroundStyle(Color.ink).tint(Color.leaf)
         #if os(macOS)
         .frame(width: JournalStyle.Schedule.contentWidth)
@@ -338,7 +342,7 @@ struct TodoSchedule: View {
             .padding(JournalStyle.Space.tight)
             .background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
             CalendarMonth(month: browsedMonth ?? date, browsedMonth: $browsedMonth,
-                          today: CalendarDay.key(Date()), selected: CalendarDay.key(date),
+                          today: CalendarDay.key(today), selected: CalendarDay.key(date),
                           mode: .schedule, compactHeader: true) { key in
                 if let value = CalendarDay.date(key) { select(value) }
             }
@@ -391,7 +395,7 @@ struct TodoSchedule: View {
                 dismiss()
                 book.scheduleTodo(item, day: CalendarDay.key(date), time: hasTime ? JournalDate.clock(time) : nil)
             } label: {
-                let year = !CalendarDay.calendar.isDate(date, equalTo: Date(), toGranularity: .year)
+                let year = !CalendarDay.calendar.isDate(date, equalTo: today, toGranularity: .year)
                 Text("安排在" + JournalDate.heading(date, year: year) + " · " + JournalDate.weekday(date))
                     .lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
             }
@@ -407,15 +411,18 @@ struct TodoSchedule: View {
     }
 
     private func shortcut(_ title: String, offset: Int, id: String) -> some View {
-        let value = CalendarDay.calendar.date(byAdding: .day, value: offset, to: Date()) ?? Date()
+        func target(from day: Date) -> Date {
+            CalendarDay.calendar.date(byAdding: .day, value: offset, to: day) ?? day
+        }
+        let value = target(from: today)
         let selected = CalendarDay.calendar.isDate(date, inSameDayAs: value)
-        return Button { select(value) } label: {
+        return Button { select(target(from: Date())) } label: {
             Text(verbatim: title).font(JournalStyle.TypeStyle.label)
                 .foregroundStyle(selected ? Color.leaf : .quiet)
                 .frame(maxWidth: .infinity, minHeight: JournalStyle.tool)
         }
         .buttonStyle(JournalActionStyle(selected: selected)).accessibilityIdentifier(id)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(JournalDate.label(CalendarDay.key(value), today: CalendarDay.key(Date())))
+        .help(JournalDate.label(CalendarDay.key(value), today: CalendarDay.key(today)))
     }
 }
