@@ -247,6 +247,34 @@ final class JournalUITests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: "## 一周回顾").count, 2)
         XCTAssertTrue(text.contains("[[trail]]"))
     }
+
+    @MainActor
+    func testCancelFolderSelectionAtWelcomeAndInSettings() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launchEnvironment["JOURNAL_TEST_WELCOME"] = "1"
+        app.launchArguments += ["-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+
+        func openAndCancel() {
+            let connect = app.buttons["连接已有文件夹"].firstMatch
+            XCTAssertTrue(connect.waitForExistence(timeout: 10))
+            connect.tap()
+            let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["取消", "Cancel"])).firstMatch
+            XCTAssertTrue(cancel.waitForExistence(timeout: 12))
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(connect.waitForExistence(timeout: 5) && connect.isEnabled)
+            XCTAssertFalse(app.buttons["立即同步"].exists)
+        }
+
+        openAndCancel()
+        app.buttons["先在本机使用"].tap()
+        app.buttons["设置与导入"].tap()
+        app.buttons["iCloud 备份"].tap()
+        openAndCancel()
+    }
     #endif
 
     @MainActor

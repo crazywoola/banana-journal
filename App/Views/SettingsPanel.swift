@@ -20,9 +20,8 @@ private struct LibraryFile: Transferable {
         if let connection {
             var opened = false
             do {
-                return try SyncAccess.withFolder(connection.bookmark) { folder, _ in
+                return try SyncAccess.withFolder(connection.bookmark, useChild: connection.useChild) { root, _ in
                     opened = true
-                    let root = connection.useChild ? folder.appendingPathComponent("蕉记", isDirectory: true) : folder
                     return Self(archive: try JournalLibraryArchive.create(entries: entries, markdown: markdown,
                                                                          media: media, historyRoot: root, progress: progress))
                 }

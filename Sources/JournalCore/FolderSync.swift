@@ -10,11 +10,16 @@ public struct FolderSyncResult: Sendable {
 
 enum FolderSyncError: LocalizedError {
     case unsafePath, invalidSnapshot, pendingDownload, providerConflict, changed
+    case noLibrary, innerFolder, ambiguousLibrary, occupiedFolder
     case missingMedia, invalidMedia, mediaConflict, unmanagedMedia
     case editedBackup(String)
 
     var errorDescription: String? {
         switch self {
+        case .noLibrary: "未找到日记库。请等 iCloud 同步后重试，或选择「蕉记」文件夹。"
+        case .innerFolder: "这是日记库的内部目录。请选择整个「蕉记」文件夹。"
+        case .ambiguousLibrary: "所选文件夹和「蕉记」子目录各有一个日记库，请直接选择目标子目录。"
+        case .occupiedFolder: "「蕉记」文件夹已有其他内容，请换一个位置。"
         case .unsafePath: "同步位置无效或包含链接。请选择一个普通文件夹。"
         case .invalidSnapshot: "同步文件内容不完整，已保留原文件。"
         case .pendingDownload: "正在从 iCloud 下载日记，请稍后再试。"
@@ -32,6 +37,8 @@ enum FolderSyncError: LocalizedError {
 /// Each installation only publishes its own snapshot. Two devices can write while
 /// offline without racing over a shared filename. No peer files are ever removed.
 public enum FolderSync {
+    private typealias Directory = WorkspaceReset.Directory
+    private static let libraryName = "蕉记"
     private static let legacyDirectoryName = "BananaJournal Sync"
     static let installation: UUID = {
         let key = "journal.folderSync.replicaID"
@@ -41,6 +48,70 @@ public enum FolderSync {
         preferences.set(id.uuidString, forKey: key)
         return id
     }()
+
+    /// Resolve only the picked directory and its fixed child, without creating
+    /// files, downloading snapshots or requesting access outside the selection.
+    /// The caller holds the security scope and verifies the iCloud location.
+    public static func libraryRoot(in selection: URL, create: Bool) throws -> URL {
+        let name = selection.lastPathComponent
+        let parentName = selection.pathComponents.dropLast().last?.lowercased()
+        if ["database", "journals", "backups", "media"].contains(name.lowercased()) ||
+            (UUID(uuidString: name) != nil && (parentName == "journals" || parentName == "backups")) {
+            throw FolderSyncError.innerFolder
+        }
+        do {
+            guard let root = try Directory(selection) else { throw FolderSyncError.noLibrary }
+            return try coordinated(selection, metadataOnly: true) { _ in
+                let child = try root.child(libraryName)
+                let direct = try identify(root, legacyRoot: name == legacyDirectoryName)
+                let nested = try child.map { try identify($0, legacyRoot: false) } ?? .absent
+                let target = selection.appendingPathComponent(libraryName, isDirectory: true)
+                guard direct != .found || nested != .found else { throw FolderSyncError.ambiguousLibrary }
+                if direct == .found { return selection }
+                if nested == .found { return target }
+                guard create, direct == .absent, nested == .absent,
+                      try root.version(".蕉记.icloud") == nil else { throw FolderSyncError.noLibrary }
+                let destination = name == libraryName ? root : child
+                if let destination {
+                    for file in try destination.names() {
+                        guard file == ".DS_Store" else { throw FolderSyncError.occupiedFolder }
+                        try destination.checkFile(file)
+                    }
+                }
+                return name == libraryName ? selection : target
+            }
+        } catch JournalMarkdownError.unsafePath {
+            throw FolderSyncError.unsafePath
+        }
+    }
+
+    private enum LibraryState { case absent, incomplete, found }
+
+    private static func identify(_ root: Directory, legacyRoot: Bool) throws -> LibraryState {
+        let database = try root.child("Database")
+        let legacy = try legacyRoot ? root : root.child(legacyDirectoryName)
+        let journals = try root.child("Journals")
+        let backups = try root.child("Backups")
+        _ = try root.child("Media")
+        var found = false
+        for directory in [database, legacy].compactMap({ $0 }) {
+            for file in try directory.names() where snapshotID(placeholderName(file) ?? file) != nil {
+                try directory.checkFile(file)
+                found = true
+            }
+        }
+        if found { return .found }
+
+        // A fresh, empty library has no snapshot yet. Require the same device
+        // directory in both places so an unrelated set of folders is not enough.
+        if database != nil, let journals, let backups {
+            for id in try journals.names() where UUID(uuidString: id) != nil {
+                if try journals.child(id) != nil, try backups.child(id) != nil { return .found }
+            }
+        }
+        // A partially hydrated folder must not become a second, nested library.
+        return database != nil || legacy != nil || (journals != nil && backups != nil) ? .incomplete : .absent
+    }
 
     /// Call serially off the main thread while holding security-scoped folder access.
     public static func exchange(_ local: [JournalEntry], in folder: URL,
@@ -99,8 +170,7 @@ public enum FolderSync {
         for (file, isLegacy) in files {
             let name = file.lastPathComponent
             // Some providers expose an evicted file as .<original name>.icloud.
-            if name.hasPrefix("."), name.hasSuffix(".icloud"),
-               snapshotID(String(name.dropFirst().dropLast(7))) != nil {
+            if let original = placeholderName(name), snapshotID(original) != nil {
                 try checkFile(file)
                 try FileManager.default.startDownloadingUbiquitousItem(at: file)
                 waiting = true
@@ -185,6 +255,11 @@ public enum FolderSync {
         }
         try checkDirectory(directory)
         return directory
+    }
+
+    private static func placeholderName(_ name: String) -> String? {
+        guard name.hasPrefix("."), name.hasSuffix(".icloud") else { return nil }
+        return String(name.dropFirst().dropLast(7))
     }
 
     private static func snapshotID(_ name: String) -> UUID? {

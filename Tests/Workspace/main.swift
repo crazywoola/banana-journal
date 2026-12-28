@@ -342,6 +342,35 @@ private enum WorkspaceChecks {
         try expect(try JournalDatabase(url: db).search(old).isEmpty, "Damaged index was not rebuilt empty")
     }
 
+    static func folderSelection(_ local: URL, parent: URL) async throws {
+        let store = prefs()
+        _ = try seed(local)
+        let book = Notebook(directory: local, preferences: store)
+        let before = book.entries
+        let library = parent.appending(path: "蕉记", directoryHint: .isDirectory)
+        let database = library.appending(path: "Database", directoryHint: .isDirectory)
+        try files.createDirectory(at: database, withIntermediateDirectories: true)
+        let snapshot = database.appending(path: "journal-" + replica + ".sqlite")
+        try Data("local test fixture".utf8).write(to: snapshot)
+        let initial = try files.subpathsOfDirectory(atPath: parent.path).sorted()
+        var visited = [URL]()
+        try SyncAccess.requireCloudDrive(parent, useChild: true) { url in
+            visited.append(url)
+            return url == database
+        }
+        try expect(visited == [parent, library, database], "Cloud metadata lookup escaped the selected root")
+        for (url, create) in [(parent, false), (library, false), (parent, true)] {
+            do {
+                try await book.useFolder(url, create: create)
+                throw Failure(description: "A local folder passed as iCloud Drive")
+            } catch SyncAccess.LocationError.outsideDrive {}
+            try expect(!book.syncing && book.mode == .local && book.entries == before, "Failed choice affected the journal")
+            try expect(preferencesKeys.allSatisfy { store.object(forKey: $0) == nil }, "Saved a rejected bookmark")
+        }
+        try expect(try files.subpathsOfDirectory(atPath: parent.path).sorted() == initial, "Selection wrote to a local folder")
+        try await waitForIndex(book)
+    }
+
     static func detachedFolder(_ local: URL, remote: URL) async throws {
         let p = prefs()
         let disk = try seed(local)
@@ -598,6 +627,7 @@ private enum WorkspaceChecks {
             try await resetAndRestart(root.appending(path: "local"))
             try await refusals(root.appending(path: "rejection"), outside: external)
             try await corruptDatabase(root.appending(path: "bad-db"))
+            try await folderSelection(root.appending(path: "picker-local"), parent: root.appending(path: "picker-parent", directoryHint: .isDirectory))
             try await detachedFolder(root.appending(path: "cloud-local"), remote: remote.deletingLastPathComponent())
             try await reviewLayout(root.appending(path: "weekly-review"))
             try expect(try Data(contentsOf: external) == marker, "Mock remote changed")

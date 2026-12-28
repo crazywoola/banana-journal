@@ -8,28 +8,56 @@ enum SyncMode: String {
 
 enum SyncAccess {
     enum LocationError: LocalizedError {
-        case outsideDrive
-        var errorDescription: String? { "请选择 iCloud 云盘中的私人文件夹。请先在系统设置中开启 iCloud 云盘。" }
-    }
+        case outsideDrive, inaccessible
 
-    private static func requireCloudDrive(_ url: URL) throws {
-        let info = try url.resourceValues(forKeys: [.isUbiquitousItemKey, .isDirectoryKey, .isSymbolicLinkKey])
-        guard info.isDirectory == true, info.isSymbolicLink != true,
-              info.isUbiquitousItem == true || FileManager.default.isUbiquitousItem(at: url)
-        else { throw LocationError.outsideDrive }
-    }
-
-    static func createLibrary(in parent: URL) throws -> URL {
-        try requireCloudDrive(parent)
-        let root = parent.appendingPathComponent("蕉记", isDirectory: true)
-        if !FileManager.default.fileExists(atPath: root.path) {
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        var errorDescription: String? {
+            switch self {
+            case .outsideDrive: "无法确认 iCloud 位置。请从「iCloud 云盘」选择私人文件夹，等同步完成后再试。"
+            case .inaccessible: "无法访问所选文件夹。请从「浏览」重新选择 iCloud 云盘中的日记库。"
+            }
         }
-        return root
     }
 
-    static func bookmark(_ url: URL) throws -> Data {
-        try requireCloudDrive(url)
+    private static let childName = "蕉记"
+
+    private static func isCloudDirectory(_ url: URL) throws -> Bool {
+        let info = try url.resourceValues(forKeys: [.isUbiquitousItemKey, .isDirectoryKey, .isSymbolicLinkKey])
+        guard info.isDirectory == true, info.isSymbolicLink != true else { throw LocationError.inaccessible }
+        return info.isUbiquitousItem == true || FileManager.default.isUbiquitousItem(at: url)
+    }
+
+    // Some providers only report iCloud metadata below the selected directory.
+    // Never infer cloud membership from a display name or a path prefix.
+    static func requireCloudDrive(_ url: URL, useChild: Bool,
+                                  isCloud: (URL) throws -> Bool = isCloudDirectory) throws {
+        if try isCloud(url) { return }
+        let root = useChild ? url.appendingPathComponent(childName, isDirectory: true) : url
+        if useChild, try isCloud(root) { return }
+        for name in ["Database", "Journals", "BananaJournal Sync"] {
+            let directory = root.appendingPathComponent(name, isDirectory: true)
+            if (try? isCloud(directory)) == true { return }
+        }
+        throw LocationError.outsideDrive
+    }
+
+    static func connect(_ selection: URL, create: Bool) throws -> (bookmark: Data, useChild: Bool) {
+        try access(selection) {
+            do {
+                let root = try FolderSync.libraryRoot(in: selection, create: create)
+                let useChild = root.path != selection.path
+                try requireCloudDrive(selection, useChild: useChild)
+                let data = try bookmark(selection)
+                if create, useChild, !FileManager.default.fileExists(atPath: root.path) {
+                    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+                }
+                return (data, useChild)
+            } catch let error as CocoaError where [.fileReadNoPermission, .fileWriteNoPermission].contains(error.code) {
+                throw LocationError.inaccessible
+            }
+        }
+    }
+
+    private static func bookmark(_ url: URL) throws -> Data {
         #if os(macOS)
         let options: URL.BookmarkCreationOptions = [.withSecurityScope]
         #else
@@ -39,19 +67,18 @@ enum SyncAccess {
     }
 
     static func validatedBookmark(_ previous: Data) throws -> Data {
-        try withFolder(previous) { _, refreshed in refreshed ?? previous }
+        try withFolder(previous, useChild: false) { _, refreshed in refreshed ?? previous }
     }
 
     static func exchange(_ entries: [JournalEntry], bookmark: Data, useChild: Bool,
                          mediaDirectory: URL) throws -> (FolderSyncResult, Data?) {
-        try withFolder(bookmark) { url, refreshed in
-            let library = useChild ? url.appendingPathComponent("蕉记", isDirectory: true) : url
+        try withFolder(bookmark, useChild: useChild) { library, refreshed in
             // Never recreate a moved root or follow a link on a later sync.
             return (try FolderSync.exchange(entries, in: library, mediaDirectory: mediaDirectory), refreshed)
         }
     }
 
-    static func withFolder<T>(_ bookmark: Data, _ operation: (URL, Data?) throws -> T) throws -> T {
+    static func withFolder<T>(_ bookmark: Data, useChild: Bool, _ operation: (URL, Data?) throws -> T) throws -> T {
         #if os(macOS)
         let options: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI]
         #else
@@ -60,9 +87,10 @@ enum SyncAccess {
         var stale = false
         let url = try URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
         return try access(url) {
-            try requireCloudDrive(url)
+            try requireCloudDrive(url, useChild: useChild)
             let refreshed = stale ? try Self.bookmark(url) : nil
-            return try operation(url, refreshed)
+            let root = useChild ? url.appendingPathComponent(childName, isDirectory: true) : url
+            return try operation(root, refreshed)
         }
     }
 

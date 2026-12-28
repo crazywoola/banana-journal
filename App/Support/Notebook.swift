@@ -706,15 +706,29 @@ final class Notebook {
         workspaceID = UUID()
     }
 
-    func useFolder(_ url: URL, create: Bool) throws {
-        let data = try SyncAccess.access(url) {
-            let data = try SyncAccess.bookmark(url)
-            if create { _ = try SyncAccess.createLibrary(in: url) }
-            return data
+    func useFolder(_ url: URL, create: Bool) async throws {
+        guard !syncing, !readOnly, !resettingWorkspace, mode == .local else { throw CancellationError() }
+        syncing = true
+        let connection: (bookmark: Data, useChild: Bool)
+        do {
+            defer { syncing = false }
+            connection = try await Task.detached(priority: .userInitiated) {
+                do {
+                    return try SyncAccess.connect(url, create: create)
+                } catch {
+                    // Files can return an empty first listing while materializing metadata.
+                    // Only retry a read-only connection, never a creation.
+                    guard !create else { throw error }
+                    try await Task.sleep(for: .milliseconds(350))
+                    return try SyncAccess.connect(url, create: false)
+                }
+            }.value
         }
+        try Task.checkCancellation()
+        guard mode == .local, !readOnly, !resettingWorkspace else { throw CancellationError() }
         try disk.allowWorkspaceConnection()
-        prefs.set(data, forKey: Self.bookmarkKey)
-        prefs.set(create, forKey: Self.childKey)
+        prefs.set(connection.bookmark, forKey: Self.bookmarkKey)
+        prefs.set(connection.useChild, forKey: Self.childKey)
         setMode(.folder)
     }
 

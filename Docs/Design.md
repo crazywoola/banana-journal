@@ -39,6 +39,7 @@
 | 搜索框 | `JournalSearchField` | 统一放大镜、焦点描边、清空键和键盘行为。在 Mac 按 Esc 清除条件并退出焦点。 |
 | 弹出内容 | `.journalPopover()`、`JournalMoodPicker` | 日期与心情弹出内容四周留 16 点空白。快速记录和行内编辑共用心情选择器。 |
 | 面板 | `JournalSheetHeader`、`.sheetSize()` | 标题、内容和底部操作共用 `JournalStyle.sheetInset` 的 20 点左右边距。标题靠左，关闭按钮靠右，iPhone 显示系统拖动手柄。 |
+| 一周回顾 | `ReviewPanel`、`JournalStyle.Review` | Mac 按主题数量调整面板高度，操作区距右边、底边各 20 点。iPhone 高度不足时只滚动中间内容。图表中每一天整列可点。 |
 | 数量 | `JournalCount` | 圆角数字徽标使用等宽数字，选中行切换前景和背景色。 |
 
 `ControlSurface` 给每个控件分别保存悬停状态。背景色在 120 毫秒内过渡，打开系统「减弱动态效果」后立即切换。禁用时不响应悬停。图片缩略图使用内描边，避免遮住照片或改变布局。
