@@ -1,52 +1,50 @@
+import CoreTransferable
 import JournalCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-private struct BackupDocument: FileDocument {
-    static let readableContentTypes = [UTType.json]
-    let data: Data
-    init(entries: [JournalEntry]) throws { data = try JournalDisk.encode(entries) }
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else { throw JournalError.invalid }
-        self.data = data
-    }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
-}
+private struct LibraryFile: Transferable {
+    let archive: JournalLibraryArchive
+    var historyOffline = false
 
-private struct MarkdownDocument: FileDocument {
-    static let type = UTType(filenameExtension: "md", conformingTo: .plainText) ?? .plainText
-    static let readableContentTypes = [type]
-    var data: Data
-    init(entries: [JournalEntry], progress: JournalProgress?) {
-        data = JournalEntry.markdownExportData(entries, progress: progress)
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .zip) { item in
+            SentTransferredFile(item.archive.url, allowAccessingOriginalFile: false)
+        }
+        // iOS stages this representation before applying fileExporter's default name.
+        .suggestedFileName("BananaJournal.zip")
     }
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else { throw JournalError.invalid }
-        self.data = data
-    }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
-}
 
-private struct DatabaseDocument: FileDocument {
-    static let type = UTType(filenameExtension: "sqlite") ?? .database
-    static let readableContentTypes = [type]
-    let data: Data
-    init(entries: [JournalEntry], progress: JournalProgress?) throws { data = try JournalDatabase.encode(entries, progress: progress) }
-    init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else { throw JournalError.invalid }
-        self.data = data
+    static func prepare(entries: [JournalEntry], markdown: URL, media: URL,
+                        connection: (bookmark: Data, useChild: Bool)?, progress: JournalProgress?) throws -> Self {
+        if let connection {
+            var opened = false
+            do {
+                return try SyncAccess.withFolder(connection.bookmark) { folder, _ in
+                    opened = true
+                    let root = connection.useChild ? folder.appendingPathComponent("蕉记", isDirectory: true) : folder
+                    return Self(archive: try JournalLibraryArchive.create(entries: entries, markdown: markdown,
+                                                                         media: media, historyRoot: root, progress: progress))
+                }
+            } catch {
+                // An unavailable bookmark should not prevent a complete local export.
+                if opened || error is CancellationError { throw error }
+            }
+        }
+        return Self(archive: try JournalLibraryArchive.create(entries: entries, markdown: markdown,
+                                                             media: media, progress: progress),
+                    historyOffline: connection != nil)
     }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 
 private enum SelectionKind {
-    case logseq, backup, database, history
+    case logseq, backup, database, history, library, mediaSource
     var types: [UTType] {
         switch self {
         case .backup: return [.json]
-        case .database: return [DatabaseDocument.type, .database]
+        case .database: return [UTType(filenameExtension: "sqlite") ?? .database, .database]
         case .history: return [UTType(filenameExtension: "bak") ?? .data, .database]
-        case .logseq: return [.folder]
+        case .logseq, .library, .mediaSource: return [.folder]
         }
     }
 }
@@ -57,28 +55,37 @@ private struct ImportReview: Sendable {
     let summary: String
     let warnings: [String]
     var transfer: JournalTransfer?
+    var library: URL?
+    var incomingMedia: Set<JournalMedia> = []
+    var repairs: [JournalEntry] = []
 
-    static func read(_ url: URL, type: SelectionKind, existing: [JournalEntry], progress: JournalProgress?) throws -> Self {
+    static func read(_ url: URL, type: SelectionKind, existing: [JournalEntry], localMedia: URL,
+                     progress: JournalProgress?) throws -> Self {
         try SyncAccess.access(url) {
             if type == .history {
-                let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
-                let old = try JournalDatabase.decode(bytes)
+                let old = try JournalDatabase.readSnapshot(at: url)
                 let recovered = try JournalTransfer.recover(old, existing: existing)
                 return ImportReview(items: recovered, earlier: [:],
                                     summary: "可找回 \(recovered.count) 条旧记录。现有版本会保留，已存在的相同内容会跳过。", warnings: [])
             }
-            if type == .database {
-                let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                let incoming = try JournalDatabase.decode(data)
+            if type == .database || type == .library {
+                let incoming = try type == .library ? JournalLibraryArchive.read(from: url) : JournalDatabase.readSnapshot(at: url)
                 let merge = try JournalTransfer(existing: existing, incoming: incoming)
                 let changed = Set(merge.replacements.map(\.id))
                 let earlier = Dictionary(uniqueKeysWithValues: existing.lazy.filter { changed.contains($0.id) }
-                    .map { ($0.id, $0.text) })
+                    .map { ($0.id, $0.markdownWithMedia) })
+                let media = Set(incoming.lazy.flatMap(\.media))
+                // A retry after a missing or lost original should work even
+                // when every entry in the archive already exists locally.
+                let repairs = type == .library ? JournalTransfer.missingMedia(existing: existing, available: media,
+                                                                              in: localMedia) : []
                 var warnings = [String]()
                 if merge.conflicts > 0 { warnings.append("有 \(merge.conflicts) 处并发修改。勾选更新后会保留两份正文，否则跳过这些冲突。") }
                 return ImportReview(items: merge.additions + merge.replacements, earlier: earlier,
                                     summary: "共 \(incoming.count) 条。可添加 \(merge.additions.count) 条，更新 \(merge.replacements.count) 条。",
-                                    warnings: warnings, transfer: merge)
+                                    warnings: warnings, transfer: merge,
+                                    library: type == .library ? url : nil,
+                                    incomingMedia: media, repairs: repairs)
             }
             if type == .backup {
                 let data = try JournalDisk.decode(Data(contentsOf: url))
@@ -93,7 +100,7 @@ private struct ImportReview: Sendable {
             }
             let incoming = Set(plan.entries.map(\.id))
             let earlier = Dictionary(uniqueKeysWithValues: existing.lazy
-                .filter { incoming.contains($0.id) }.map { ($0.id, $0.text) })
+                .filter { incoming.contains($0.id) }.map { ($0.id, $0.markdownWithMedia) })
             return ImportReview(items: plan.entries, earlier: earlier,
                                 summary: "新增 \(plan.added) 条，更新 \(plan.updated) 条，跳过 \(plan.skipped) 条。",
                                 warnings: warnings)
@@ -120,11 +127,8 @@ struct SettingsPanel: View {
     @State private var removeKey = false
     @State private var picking = false
     @State private var exporting = false
-    @State private var backup: BackupDocument?
-    @State private var snapshot: DatabaseDocument?
-    @State private var exportingDatabase = false
-    @State private var markdown: MarkdownDocument?
-    @State private var exportingMarkdown = false
+    @State private var archive: LibraryFile?
+    @State private var mediaSource: URL?
     #if os(macOS)
     @AppStorage("showMenuExtra") private var showMenuExtra = true
     #endif
@@ -198,20 +202,18 @@ struct SettingsPanel: View {
                                     if book.refreshFiles() { feedback = "已读取最新日记。" }
                                     else { errorText = book.problem ?? "请在同步完成后再试。"; book.problem = nil }
                                 }.disabled(book.syncing)
-                                Divider()
-                                action("导出全部为一个 Markdown 文件", JournalIcon.exportFile) {
-                                    exportMarkdown()
-                                }.disabled(!book.entries.contains(where: { $0.deletedAt == nil }))
                             }
                             Text("每天一份 Markdown。外部编辑时请保留记录之间的注释。").font(.callout)
                             section {
-                                action("导出 JSON 备份", JournalIcon.archive) {
-                                    prepareBackup()
-                                }
+                                action("导出整库 ZIP", JournalIcon.archive) { prepareBackup() }
                                 Divider()
-                                action("从 JSON 备份恢复", JournalIcon.history) { pick(.backup) }
+                                action("从解压的整库文件夹恢复", JournalIcon.folder) { pick(.library) }
                             }.disabled(book.syncing || book.readOnly)
-                            Text("JSON 包含回收站，文件未加密。恢复时只添加缺少的记录。").font(.callout)
+                            Text("ZIP 未加密，包含 Markdown 原文、JSON、SQLite、图片和视频、回收站，以及已连接 iCloud 的本机历史备份。不含草稿和密钥。请保存在私人位置。").font(.callout)
+                            Text("恢复时先解压，选择包含 BananaJournal.json 的文件夹。确认后合并到本机，原文件夹保持不变。").font(.callout)
+                            section {
+                                action("从旧版 JSON 备份恢复", JournalIcon.history) { pick(.backup) }
+                            }.disabled(book.syncing || book.readOnly)
                         case .database:
                             section { databaseControls }
                         }
@@ -232,23 +234,17 @@ struct SettingsPanel: View {
             do { process(try result.get()) }
             catch { if (error as? CocoaError)?.code != .userCancelled { errorText = error.localizedDescription } }
         }
-        .fileExporter(isPresented: $exporting, document: backup, contentType: .json, defaultFilename: "BananaJournal-\(book.today)") { result in
-            do { _ = try result.get(); feedback = "备份已导出。" }
-            catch { errorText = error.localizedDescription }
-            backup = nil
-        }
-        .fileExporter(isPresented: $exportingMarkdown, document: markdown, contentType: MarkdownDocument.type,
-                      defaultFilename: "BananaJournal-\(book.today).md") { result in
-            do { _ = try result.get(); feedback = "Markdown 已导出，未包含回收站。" }
-            catch { errorText = error.localizedDescription }
-            markdown = nil
-        }
-        .fileExporter(isPresented: $exportingDatabase, document: snapshot, contentType: DatabaseDocument.type,
-                      defaultFilename: "BananaJournal-\(book.today).sqlite") { result in
-            do { _ = try result.get(); feedback = "已导出 SQLite 数据库。" }
-            catch { errorText = error.localizedDescription }
-            snapshot = nil
-        }
+        .fileExporter(isPresented: $exporting, item: archive, contentTypes: [.zip],
+                      defaultFilename: "BananaJournal-\(book.today).zip") { result in
+            defer { archive = nil }
+            do {
+                _ = try result.get()
+                feedback = "整库 ZIP 已导出。"
+                var warnings = archive?.archive.warnings ?? []
+                if archive?.historyOffline == true { warnings.append("iCloud 未连接，本次未包含历史备份。") }
+                if !warnings.isEmpty { errorText = warnings.joined(separator: "\n") }
+            } catch { errorText = error.localizedDescription }
+        } onCancellation: { archive = nil }
         .confirmationDialog("停止 iCloud 备份？", isPresented: $disconnecting, titleVisibility: .visible) {
             Button("停止同步", role: .destructive) {
                 book.disconnect()
@@ -365,12 +361,12 @@ struct SettingsPanel: View {
                     "本机 \(book.entries.count - trashed) 条记录，回收站 \(trashed) 条",
                   systemImage: JournalIcon.trash)
                 .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
-            Text("永久清除本机日记、草稿、标签、双链、SQLite 和索引，恢复默认设置并返回首次引导。此操作无法撤销。")
+            Text("永久清除本机日记、草稿、蕉记管理的图片和视频、标签、双链、SQLite 和索引，恢复默认设置并返回首次引导。此操作无法撤销。")
             if !book.entries.isEmpty && !book.readOnly {
                 Button { prepareBackup() } label: {
-                    Label("先导出 JSON 备份", systemImage: JournalIcon.exportFile)
+                    Label("先导出整库 ZIP", systemImage: JournalIcon.exportFile)
                 }.buttonStyle(.plain).foregroundStyle(Color.leaf)
-                Text("备份包含回收站，不含草稿，文件未加密。").font(.caption)
+                Text("未加密，含回收站、媒体与可用的本机历史备份，不含草稿和密钥。").font(.caption)
             }
         }
         Label {
@@ -443,17 +439,7 @@ struct SettingsPanel: View {
             }
         }.disabled(book.indexing || book.syncing || book.readOnly)
         Divider()
-        Text("SQLite 文件包含正文、回收站和同步信息，未加密。可在其他设备导入，并与已有日记合并。")
-        action("导出 SQLite 数据库", JournalIcon.databaseExport) {
-            let progress = begin("正在生成 SQLite 快照…")
-            Task { [entries = book.entries] in
-                do {
-                    snapshot = try await Task.detached { try DatabaseDocument(entries: entries, progress: progress.report) }.value
-                    exportingDatabase = true
-                } catch { errorText = error.localizedDescription }
-                busy = false
-            }
-        }.disabled(book.readOnly)
+        Text("「日记与迁移」中的整库 ZIP 含 SQLite 和媒体原件。单独导入数据库时，可能还需选择原件所在的整库文件夹。")
         action("导入 SQLite 数据库", JournalIcon.databaseImport) { pick(.database) }
             .disabled(book.syncing || book.readOnly)
     }
@@ -468,7 +454,7 @@ struct SettingsPanel: View {
 
     @ViewBuilder private var syncOptions: some View {
         section {
-            Label("Markdown 与 SQLite", systemImage: JournalIcon.cloudBackup)
+            Label("Markdown、SQLite 与媒体", systemImage: JournalIcon.cloudBackup)
                 .font(.headline).foregroundStyle(Color.ink)
             Text("在 Mac 和 iPhone 上选择同一个私人 iCloud 云盘文件夹。保存后自动备份每日文件，并合并两端的记录。")
             if book.mode != .local { Text("明文数据库含回收站。密钥和草稿只留在本机。").font(.callout) }
@@ -496,31 +482,38 @@ struct SettingsPanel: View {
         let selected = value.transfer?.selected(includeUpdates: acceptEdits) ?? (acceptEdits ? value.items : additions)
         return LazyVStack(alignment: .leading, spacing: 14) {
             Text(value.summary).font(.headline).foregroundStyle(Color.ink)
+            if !value.repairs.isEmpty {
+                Text("将为已有记录补回 \(value.repairs.reduce(0) { $0 + $1.media.count }) 个缺失的媒体原件。")
+            }
             if !value.earlier.isEmpty {
                 Toggle("同时更新已有记录", isOn: $acceptEdits)
                     .foregroundStyle(Color.ink)
-                Text(kind == .database ? "将按记录编号合并。请核对正文和回收站状态，关闭此选项可只导入新增记录。" : "同名笔记库或同一天的块顺序变化可能影响匹配。请核对下方原文与来源，关闭此选项可只导入新增记录。")
+                Text(value.transfer != nil ? "将按记录编号合并。请核对正文和回收站状态，关闭此选项可只导入新增记录。" : "同名笔记库或同一天的块顺序变化可能影响匹配。请核对下方原文与来源，关闭此选项可只导入新增记录。")
             }
             if !value.warnings.isEmpty {
                 Text(value.warnings.prefix(8).joined(separator: "\n")).foregroundStyle(.orange)
                 if value.warnings.count > 8 { Text("还有 \(value.warnings.count - 8) 个问题。") }
             }
+            if selected.contains(where: { !$0.media.isEmpty }) && value.library == nil {
+                Text(mediaSource == nil ? "记录包含图片或视频。若本机尚无原件，请选择含 Media 目录的解压文件夹或日记库。" : "已选择媒体来源。")
+                action("选择媒体来源文件夹", JournalIcon.folder) { pick(.mediaSource) }
+            }
             HStack {
-                Button("返回") { book.importing = false; report = nil }.buttonStyle(JournalButton(primary: false))
+                Button("返回") { book.importing = false; report = nil; mediaSource = nil }.buttonStyle(JournalButton(primary: false))
                 Spacer()
                 Button("确认导入") {
-                    let progress = begin("正在写入日记…")
+                    let progress = begin("正在恢复媒体和日记…")
                     Task {
                         defer { busy = false }
                         do {
-                            try await book.merge(selected, progress: progress.report)
+                            try await importSelection(selected, review: value, progress: progress.report)
                             book.showSettings = false
                             book.importing = false
-                            book.message = "已导入 \(selected.count) 条记录"
+                            book.message = selected.isEmpty ? "已补回缺失的媒体原件" : "已导入 \(selected.count) 条记录"
                             dismiss()
                         } catch { errorText = error.localizedDescription }
                     }
-                }.buttonStyle(JournalButton()).disabled(selected.isEmpty)
+                }.buttonStyle(JournalButton()).disabled(selected.isEmpty && value.repairs.isEmpty)
             }
             ForEach(value.items.filter { value.earlier[$0.id] != nil }) { item in
                 Divider()
@@ -528,18 +521,18 @@ struct SettingsPanel: View {
                 Text("原文").font(.caption.bold())
                 Text(verbatim: value.earlier[item.id] ?? "")
                 Text("来源").font(.caption.bold()).foregroundStyle(Color.leaf)
-                Text(verbatim: item.text).foregroundStyle(Color.ink)
+                Text(verbatim: item.markdownWithMedia).foregroundStyle(Color.ink)
             }
             ForEach(value.transfer?.conflictCopies ?? []) { item in
                 Divider()
                 Text(item.day + " · 同时保留的副本" + (item.deletedAt == nil ? "" : " · 回收站")).font(.caption)
-                Text(verbatim: item.text)
+                Text(verbatim: item.markdownWithMedia)
             }
             if additions.count > 25 { Text("仅预览前 25 条新增记录。").font(.caption) }
             ForEach(additions.prefix(25)) { item in
                 Divider()
                 Text(item.day + (item.deletedAt == nil ? "" : " · 回收站")).font(.caption)
-                Text(verbatim: String(item.text.prefix(160))).foregroundStyle(Color.ink).lineLimit(3)
+                Text(verbatim: String(item.markdownWithMedia.prefix(160))).foregroundStyle(Color.ink).lineLimit(3)
             }
         }
     }
@@ -578,45 +571,90 @@ struct SettingsPanel: View {
     }
 
     private func prepareBackup() {
-        _ = begin("正在生成备份…")
-        Task { [entries = book.entries] in
-            defer { busy = false }
+        guard !book.syncing, !book.importing else { errorText = "请在同步或导入完成后再试。"; return }
+        let progress = begin("正在打包日记和媒体…")
+        let entries = book.entries, markdown = book.journalFolder, media = book.mediaFolder
+        let connection = book.backupAccess()
+        book.importing = true
+        Task {
+            defer { busy = false; book.importing = false }
             do {
-                backup = try await Task.detached { try BackupDocument(entries: entries) }.value
+                archive = try await Task.detached(priority: .userInitiated) {
+                    try LibraryFile.prepare(entries: entries, markdown: markdown, media: media,
+                                            connection: connection, progress: progress.report)
+                }.value
                 exporting = true
             } catch { errorText = error.localizedDescription }
         }
     }
 
-    private func exportMarkdown() {
-        let progress = begin("正在导出 Markdown…")
-        Task { [entries = book.entries] in
-            markdown = await Task.detached(priority: .userInitiated) {
-                MarkdownDocument(entries: entries, progress: progress.report)
+    private func importSelection(_ selected: [JournalEntry], review: ImportReview,
+                                 progress: JournalProgress?) async throws {
+        let entries = selected + review.repairs
+        let local = book.mediaFolder
+        let installed = try await restoreMedia(entries, review: review)
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try JournalTransfer.validateMedia(for: entries, in: local)
             }.value
-            busy = false
-            exportingMarkdown = true
+            if !selected.isEmpty { try await book.merge(selected, progress: progress) }
+        } catch {
+            if !installed.isEmpty {
+                let current = book.entries, draft = book.draft, markdown = book.journalFolder
+                do {
+                    try await Task.detached(priority: .userInitiated) {
+                        try JournalTransfer.rollbackMedia(installed, existing: current, draft: draft,
+                                                          markdown: markdown, in: local)
+                    }.value
+                } catch {
+                    feedback = "无法核对所有原件，已保留未确认的媒体文件。"
+                }
+            }
+            throw error
         }
+    }
+
+    private func restoreMedia(_ entries: [JournalEntry], review: ImportReview) async throws -> [JournalMedia: String] {
+        guard entries.contains(where: { !$0.media.isEmpty }) else { return [:] }
+        let source = review.library ?? mediaSource
+        let local = book.mediaFolder
+        guard let source else { return [:] }
+        return try await Task.detached(priority: .userInitiated) {
+            // A conflict copy can refer exclusively to this device's own media.
+            let incoming = entries.compactMap { entry -> JournalEntry? in
+                var copy = entry
+                if review.transfer != nil { copy.media = entry.media.filter { review.incomingMedia.contains($0) } }
+                return copy.media.isEmpty ? nil : copy
+            }
+            return try SyncAccess.access(source) {
+                try FolderSync.restoreMedia(for: incoming, from: source, to: local)
+            }
+        }.value
     }
 
     private func pick(_ value: SelectionKind) {
         kind = value
-        acceptEdits = false
+        if value != .mediaSource {
+            acceptEdits = false
+            mediaSource = nil
+        }
         feedback = nil
         errorText = nil
         picking = true
     }
 
     private func process(_ url: URL) {
+        if kind == .mediaSource { mediaSource = url; return }
         guard !book.syncing else { errorText = "请在同步结束后再试。"; return }
         book.importing = true
         let progress = begin("正在读取并核对记录…")
         let values = book.entries
+        let local = book.mediaFolder
         let choice = kind
         Task {
             do {
                 report = try await Task.detached(priority: .userInitiated) {
-                    try ImportReview.read(url, type: choice, existing: values, progress: progress.report)
+                    try ImportReview.read(url, type: choice, existing: values, localMedia: local, progress: progress.report)
                 }.value
             } catch {
                 book.importing = false

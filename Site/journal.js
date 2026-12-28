@@ -139,6 +139,8 @@ function localize() {
   byId('language').href = t('?lang=en', './')
   byId('language').lang = t('en', 'zh-Hans')
   byId('language').querySelector('span').textContent = t('EN', '中文')
+  byId('card-art').alt = t('卡片示例。同一座桥，每一天的光都不一样。我在河边多站了一会儿，等一只白鹭落下来。',
+    'Sample card. The light on this bridge changes every day. I lingered by the river, waiting for an egret to land.')
   // Chinese titles are part of the film. Translate them on the English page.
   for (const track of film.textTracks) {
     track.mode = english && track.language === 'en' ? 'showing' : 'disabled'
@@ -188,6 +190,14 @@ document.querySelector('.watch').addEventListener('click', event => {
   startFilm()
 })
 playFilm.addEventListener('click', startFilm)
+
+const paperButtons = document.querySelectorAll('[data-paper]')
+for (const button of paperButtons) {
+  button.addEventListener('click', () => {
+    for (const item of paperButtons) item.setAttribute('aria-pressed', item === button)
+    byId('card-art').src = 'assets/card-' + button.dataset.paper + '.webp'
+  })
+}
 
 byId('language').onclick = event => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return

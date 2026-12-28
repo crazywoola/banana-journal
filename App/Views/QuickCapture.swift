@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import JournalCore
 
 struct QuickCapturePanel: View {
     let book: Notebook
@@ -13,18 +14,27 @@ struct QuickCapturePanel: View {
     @State private var choosingMood = false
     @State private var posted: Bool?
     @State private var storageError: String?
+    @State private var draftID = UUID()
+    @State private var mediaPicker = MediaPickerState()
+
+    private var attachments: MediaPicker {
+        MediaPicker(state: mediaPicker, book: book, workspace: workspace, media: $draft.media,
+                    draftID: { book.editing == nil ? draftID : nil }, didChange: persist)
+    }
 
     private var blocked: String? {
         if book.resettingWorkspace || workspace != book.workspaceID { return "正在重置工作区" }
         if book.readOnly { return "日记当前只读" }
         if book.editing != nil { return "请先完成主窗口的编辑" }
         if book.importing { return "正在导入日记" }
+        if book.mediaImports > 0 { return "正在添加附件" }
         if book.savingBatch { return "正在保存，请稍候" }
         return nil
     }
 
     private var canPost: Bool {
-        blocked == nil && !composing && !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        blocked == nil && !composing &&
+            (!draft.media.isEmpty || !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     var body: some View {
@@ -45,9 +55,13 @@ struct QuickCapturePanel: View {
                         .allowsHitTesting(false)
                 }
                 NativeJournalEditor(text: $draft.text, focused: $focused, isComposing: $composing,
-                                    insertion: $insertion, onSubmit: post)
+                                    insertion: $insertion, onMedia: attachments.receive, onSubmit: post)
                     .accessibilityLabel("快速记录")
             }.frame(height: 100)
+            if !draft.media.isEmpty {
+                JournalMediaView(media: draft.media, onRemove: attachments.remove)
+                    .environment(book).disabled(composing || blocked != nil)
+            }
             HStack(spacing: JournalStyle.Space.tight) {
                 Button { choosingMood.toggle() } label: {
                     if let mood = draft.mood {
@@ -62,13 +76,14 @@ struct QuickCapturePanel: View {
                 .popover(isPresented: $choosingMood, arrowEdge: .bottom) {
                     JournalMoodPicker(mood: $draft.mood) { choosingMood = false; focused = true }
                 }
+                attachments.button.disabled(composing || blocked != nil)
                 ToolButton(icon: JournalIcon.tag, label: "添加标签") { insertion = "#" }.disabled(composing)
                 Spacer(minLength: 0)
                 if let message = storageError ?? blocked {
-                    Text(message).foregroundStyle(Color.quiet)
+                    Text(message).foregroundStyle(Color.quiet).lineLimit(2).minimumScaleFactor(0.85)
                 } else if posted == false {
                     Text("记录失败，请重试").foregroundStyle(Color.quiet)
-                } else if posted == true && draft.text.isEmpty && !composing {
+                } else if posted == true && draft.text.isEmpty && draft.media.isEmpty && !composing {
                     Label("已记录", systemImage: JournalIcon.success).foregroundStyle(Color.leaf)
                 } else {
                     Text("⌘ ↩").foregroundStyle(Color.hint).accessibilityHidden(true)
@@ -82,13 +97,15 @@ struct QuickCapturePanel: View {
         .padding(18).frame(width: 370)
         .foregroundStyle(Color.ink).background(Color.paper)
         .disabled(book.resettingWorkspace)
+        .modifier(attachments)
         .onAppear {
             guard !book.resettingWorkspace, workspace == book.workspaceID else { return }
             focused = true
             posted = nil
             guard stored == nil, draft == QuickDraft() else { return }
             do {
-                draft = try QuickDraft.read()
+                draft = try QuickDraft.read(from: book.quickDraftURL)
+                book.quickDraftMedia = Set(draft.media)
                 stored = draft
                 storageError = nil
             } catch {
@@ -108,9 +125,10 @@ struct QuickCapturePanel: View {
 
     private func post() {
         guard canPost else { return }
-        posted = book.quickPost(text: draft.text, mood: draft.mood)
+        posted = book.quickPost(text: draft.text, mood: draft.mood, media: draft.media)
         guard posted == true else { return }
         draft = QuickDraft()
+        draftID = UUID()
         insertion = nil
         focused = true
         persist()
@@ -118,9 +136,11 @@ struct QuickCapturePanel: View {
 
     private func persist() {
         // Disappearing menu extras can outlive the old window's workspace.
-        guard workspace == book.workspaceID, !book.resettingWorkspace, let stored else { return }
+        guard workspace == book.workspaceID, !book.resettingWorkspace else { return }
+        book.quickDraftMedia = Set(draft.media)
+        guard let stored else { return }
         do {
-            if stored != draft { try draft.write() }
+            if stored != draft { try draft.write(to: book.quickDraftURL) }
             self.stored = draft
             storageError = nil
         } catch {
@@ -133,18 +153,27 @@ struct QuickCapturePanel: View {
 private struct QuickDraft: Codable, Equatable {
     var text = ""
     var mood: String?
-    static let file = URL.applicationSupportDirectory.appending(path: "BananaJournal/QuickDraft.json")
+    var media: [JournalMedia] = []
 
-    static func read() throws -> Self {
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        text = try values.decode(String.self, forKey: .text)
+        mood = try values.decodeIfPresent(String.self, forKey: .mood)
+        media = try values.decodeIfPresent([JournalMedia].self, forKey: .media) ?? []
+    }
+
+    static func read(from file: URL) throws -> Self {
         do { return try JSONDecoder().decode(Self.self, from: Data(contentsOf: file)) }
         catch CocoaError.fileReadNoSuchFile { return Self() }
     }
 
-    func write() throws {
-        try FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(),
+    func write(to file: URL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        try JSONEncoder().encode(self).write(to: Self.file, options: .atomic)
+        try JSONEncoder().encode(self).write(to: file, options: .atomic)
     }
 }
 #endif

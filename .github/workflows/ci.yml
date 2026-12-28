@@ -28,6 +28,8 @@ jobs:
         run: python3 Scripts/test-distribution.py
       - name: Test native macOS editor
         run: Scripts/test-editor.sh
+      - name: Test local image and video previews
+        run: Scripts/test-media.sh
       - name: Test workspace reset and restart
         run: Scripts/test-workspace.sh
       - name: Test JournalCore

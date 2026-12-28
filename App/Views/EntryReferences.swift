@@ -144,8 +144,11 @@ struct EntryReferenceReader: View {
                                 Clipboard.copy(JournalReference.markdown(for: entry))
                             }
                         }
-                        MarkdownBody(text: entry.text, onTopic: openTopic, onReference: follow, onToggleTask: nil)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if !entry.text.isEmpty {
+                            MarkdownBody(text: entry.text, onTopic: openTopic, onReference: follow, onToggleTask: nil)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if !entry.media.isEmpty { JournalMediaView(media: entry.media) }
                         if topicHint {
                             Text("返回编辑器完成写作后，再打开主题。")
                                 .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
@@ -206,9 +209,19 @@ private struct ReferenceDate: View {
 }
 
 private func referenceSummary(_ entry: JournalEntry) -> String {
+    if entry.text.isEmpty { return entry.mediaSummary }
     let clipped = String(entry.text.prefix(240))
     let visible = String(MarkdownInline.render(clipped).characters)
     return visible.split(whereSeparator: \.isNewline).joined(separator: " ")
+}
+
+extension JournalEntry {
+    var mediaSummary: String {
+        let movies = media.filter(\.isVideo).count
+        return [media.count > movies ? "\(media.count - movies) 张图片" : nil,
+                movies > 0 ? "\(movies) 段视频" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
 }
 
 private struct ReferenceRow: View {

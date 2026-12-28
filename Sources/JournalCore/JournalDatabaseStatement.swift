@@ -91,6 +91,9 @@ final class DatabaseStatement {
         if let history = try optional(10) {
             value.syncHistory = try JSONDecoder().decode([String].self, from: Data(history.utf8))
         }
+        if sqlite3_column_count(raw) == 12, let files = try optional(11) {
+            value.media = try JSONDecoder().decode([JournalMedia].self, from: Data(files.utf8))
+        }
         return value
     }
 }

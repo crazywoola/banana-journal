@@ -4,6 +4,7 @@ import Foundation
 public enum JournalMarkdownError: LocalizedError {
     case changed
     case missing(String)
+    case mediaFooter(String)
     case unsafePath
     case recovery
 
@@ -11,6 +12,7 @@ public enum JournalMarkdownError: LocalizedError {
         switch self {
         case .changed: "日记文件已在外部更改，未覆盖文件。请重新载入后再保存。"
         case let .missing(day): "\(day).md 或其中的记录标记缺失。请先恢复该文件或标记。"
+        case let .mediaFooter(day): "\(day).md 中的附件链接不完整，已保留原件和索引。请修复 bj-media 下的链接后重新载入。"
         case .unsafePath: "日记目录或文件包含链接或不是普通文件。已暂停操作。"
         case .recovery: "日记写入中断，磁盘内容又发生了变化。已保留恢复文件，请先备份日记目录。"
         }

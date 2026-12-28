@@ -39,7 +39,7 @@ enum WorkspaceReset {
     private static let committed = ".WorkspaceResetCommitted"
     private static let marker = "WorkspaceDetached"
     private static let metadata: Set<String> = [
-        "JournalIndex.json", "JournalUndo.json", "Journal.json", "Draft.json", "QuickDraft.json",
+        "JournalIndex.json", "JournalUndo.json", "Journal.json", "Draft.json", "QuickDraft.json", "DraftMedia.json",
         "Journal.sqlite", "Journal.sqlite-wal", "Journal.sqlite-shm", "Journal.sqlite-journal"
     ]
 
@@ -51,6 +51,15 @@ enum WorkspaceReset {
 
     private static func isPage(_ name: String) -> Bool {
         name.hasSuffix(".md") && CalendarDay.date(String(name.dropLast(3))) != nil
+    }
+
+    private static func mediaDirectory(_ files: JournalMarkdownFiles) throws -> Directory? {
+        try Directory(files.markdownDirectory.deletingLastPathComponent().appendingPathComponent("Media"))
+    }
+
+    private static func stagedMedia(_ name: String) -> JournalMedia? {
+        guard name.hasPrefix("media-") else { return nil }
+        return JournalMedia(filename: String(name.dropFirst("media-".count)))
     }
 
     static func isDetached(_ url: URL) throws -> Bool {
@@ -83,17 +92,32 @@ enum WorkspaceReset {
         _ = try recover(files)
         let pages = try Directory(files.markdownDirectory)
         let dates = try pages?.names().filter(isPage) ?? []
-        guard let root = try Directory(files.directory, create: !dates.isEmpty) else { return }
+        let media = try mediaDirectory(files)
+        let candidates = try media?.names().compactMap(JournalMedia.init(filename:)) ?? []
+        guard let root = try Directory(files.directory, create: !dates.isEmpty || !candidates.isEmpty) else { return }
         let records = try root.names().filter(isMetadata)
-        guard !records.isEmpty || !dates.isEmpty else { return }
         for name in records { try root.checkFile(name) }
         for name in dates { try pages?.checkFile(name) }
+        let originals = try candidates.filter { item in
+            guard let media else { return false }
+            return try MediaOwnership.managed(item, in: media)
+        }
+        guard !records.isEmpty || !dates.isEmpty || !originals.isEmpty else { return }
 
         guard mkdirat(root.fd, pending, 0o700) == 0 else { throw failure() }
         do {
             guard let stage = try root.child(pending) else { throw JournalMarkdownError.recovery }
             for name in records { try root.move(name, to: stage) }
             for name in dates { try pages?.move(name, to: stage) }
+            for item in originals {
+                guard let media else { throw JournalMarkdownError.changed }
+                try media.move(item.filename, to: stage, as: "media-" + item.filename)
+                // Recheck the exact file moved into the private staging directory.
+                // A substitution since preflight must roll the transaction back.
+                guard try MediaOwnership.managed(item, in: stage, staged: true) else {
+                    throw JournalMarkdownError.changed
+                }
+            }
             try root.move(pending, to: root, as: committed)
         } catch {
             // Never overwrite a page that an external editor recreated.
@@ -122,12 +146,23 @@ enum WorkspaceReset {
         guard rollback == nil || cleanup == nil else { throw JournalMarkdownError.recovery }
         let names = try stage.names()
         for name in names {
-            guard isMetadata(name) || isPage(name) else { throw JournalMarkdownError.recovery }
+            guard isMetadata(name) || isPage(name) || stagedMedia(name) != nil else {
+                throw JournalMarkdownError.recovery
+            }
             try stage.checkFile(name)
+            if cleanup != nil, let item = stagedMedia(name),
+               try !MediaOwnership.managed(item, in: stage, staged: true) {
+                throw JournalMarkdownError.recovery
+            }
         }
         if rollback != nil {
             let pages = try Directory(files.markdownDirectory)
             for name in names {
+                if let item = stagedMedia(name) {
+                    guard let media = try mediaDirectory(files) else { throw JournalMarkdownError.recovery }
+                    try stage.move(name, to: media, as: item.filename)
+                    continue
+                }
                 guard let target = isMetadata(name) ? root : pages else { throw JournalMarkdownError.recovery }
                 try stage.move(name, to: target)
             }
@@ -148,7 +183,7 @@ enum WorkspaceReset {
 
     /// Pin directories throughout the transaction. All mutations use single,
     /// whitelisted path components relative to a descriptor, never a recursive delete.
-    private final class Directory {
+    final class Directory {
         let fd: Int32
 
         init?(_ url: URL, create: Bool = false) throws {

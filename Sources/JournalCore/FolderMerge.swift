@@ -49,6 +49,7 @@ enum FolderMerge {
             for (revision, version) in heads.dropFirst() {
                 guard !seen.contains(where: {
                     $0.day == version.day && $0.text == version.text && $0.mood == version.mood
+                        && $0.media == version.media
                 }) else { continue }
                 seen.append(version)
                 var copy = version
@@ -82,11 +83,13 @@ enum FolderMerge {
     // Date bit patterns avoid JSON formatting, locale, and timezone differences.
     static func fingerprint(_ entry: JournalEntry) -> String {
         func timestamp(_ date: Date) -> String { String(date.timeIntervalSinceReferenceDate.bitPattern) }
-        let fields: [String?] = [
+        var fields: [String?] = [
             entry.id.uuidString, entry.day, timestamp(entry.createdAt), timestamp(entry.modifiedAt),
             entry.text, entry.mood, entry.isStarred ? "1" : "0", entry.deletedAt.map(timestamp),
             entry.sourceID, entry.sourceHash
         ]
+        // No trailing field for text-only records. Preserve pre-media ancestry exactly.
+        for item in entry.media { fields.append(item.filename) }
         var bytes = Data()
         for field in fields {
             guard let field else { bytes.append(0); continue }

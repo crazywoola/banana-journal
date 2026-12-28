@@ -37,6 +37,47 @@ final class Notebook {
     private(set) var searching = false
     private var matches = Set<UUID>()
     var journalFolder: URL { disk.markdownDirectory }
+    var mediaFolder: URL { disk.mediaDirectory }
+    var mediaImports = 0
+    var quickDraftURL: URL { disk.quickDraft }
+    @ObservationIgnored var quickDraftMedia = Set<JournalMedia>()
+    @ObservationIgnored private var unpublished = Set<JournalMedia>()
+
+    func markUnpublished(_ items: [JournalMedia]) {
+        guard !items.isEmpty, !readOnly, !resettingWorkspace else { return }
+        let candidates = Set(items)
+        guard entries.allSatisfy({ candidates.isDisjoint(with: $0.media) }) else { return }
+        do {
+            try disk.registerDraftMedia(items)
+            unpublished.formUnion(items)
+        } catch { message = "附件已保留。无法登记临时文件，移除后原件将留在本机。" }
+    }
+
+    func discardUnpublished(_ item: JournalMedia) {
+        guard unpublished.contains(item), !readOnly, !resettingWorkspace, !savingBatch,
+              !draft.media.contains(item), draft.edit?.media.contains(item) != true, !quickDraftMedia.contains(item),
+              !entries.contains(where: { $0.media.contains(item) }) else { return }
+        flushDraft()
+        guard pendingDraft == nil, draftWritable else { return }
+        do {
+            if try disk.discardDraftMedia(item) { unpublished.remove(item) }
+        }
+        catch { message = "已移除附件，但未能清理本机临时文件。" }
+    }
+
+    private func protectPublishedMedia(_ values: [JournalEntry]) {
+        guard !unpublished.isEmpty else { return }
+        let used = unpublished.intersection(values.lazy.flatMap(\.media))
+        guard !used.isEmpty else { return }
+        do {
+            try disk.publishDraftMedia(used)
+            unpublished.subtract(used)
+        } catch {
+            unpublished.removeAll()
+            message = "草稿附件状态不可用，已保留本机原件。"
+        }
+    }
+
     private(set) var unfiled = Set<UUID>()
     private(set) var tasks = Set<UUID>()
     var showWeek = false
@@ -67,7 +108,7 @@ final class Notebook {
     private(set) var topicOrigin: JournalPage?
     var canNavigate: Bool {
         editing == nil && !writing && !composingText && !showSetup && !showWeek &&
-        !savingBatch && !importing && !showSettings
+        !savingBatch && !importing && !showSettings && mediaImports == 0
     }
 
     // Moving between workspaces keeps the current feed, filters and draft intact.
@@ -91,7 +132,7 @@ final class Notebook {
     var composingText = false
     var canFocusWrite: Bool {
         !readOnly && !composingText && !showSettings && !showWeek && activePage == .journal &&
-        !showSidebar && !showSetup && !importing && feed != .trash
+        !showSidebar && !showSetup && !importing && mediaImports == 0 && feed != .trash
     }
 
     func toggleWriting() {
@@ -190,7 +231,12 @@ final class Notebook {
         if mode == .folder { lastSync = prefs.object(forKey: Self.syncDateKey) as? Date }
         showSetup = mode == .local && !prefs.bool(forKey: Self.setupKey)
         if mode == .folder { prefs.set(true, forKey: Self.setupKey) }
-        do { index(try disk.load()) }
+        do {
+            let values = try disk.load()
+            do { unpublished = try disk.unpublishedMedia() }
+            catch { message = "草稿附件状态不可用，已保留本机原件。" }
+            index(values)
+        }
         catch {
             readOnly = true
             showSetup = false
@@ -203,7 +249,7 @@ final class Notebook {
             if entries.contains(where: { $0.id == saved.id }) { saved = JournalDraft() }
             if let edit = saved.edit {
                 if let original = entries.first(where: { $0.id == edit.id && $0.deletedAt == nil }),
-                   original.text != edit.text || original.mood != edit.mood {
+                   original.text != edit.text || original.mood != edit.mood || original.media != edit.media {
                     feed = .day(original.day)
                     editing = edit.id
                     message = "已恢复上次未保存的修改"
@@ -235,17 +281,20 @@ final class Notebook {
     }
 
     func startEditing(_ entry: JournalEntry) {
-        guard editing == nil, entry.deletedAt == nil else { return }
+        guard editing == nil, entry.deletedAt == nil, mediaImports == 0 else { return }
         focusEditor = false
         draft.edit = entry
         editing = entry.id
     }
 
     func finishEditing() {
+        guard mediaImports == 0 else { return }
+        let pending = draft.edit?.media ?? []
         writing = false
         draft.edit = nil
         editing = nil
         flushDraft()
+        pending.forEach(discardUnpublished)
     }
 
     private struct Catalog: Sendable {
@@ -292,6 +341,9 @@ final class Notebook {
     }
 
     private func install(_ catalog: Catalog, rebuild: Bool = false) {
+        // Only a successful save or load withdraws draft ownership. Startup
+        // repeats this check if a crash separated the commit and the withdrawal.
+        protectPublishedMedia(catalog.entries)
         libraryRevision += 1
         entries = catalog.entries
         tasks = catalog.tasks
@@ -372,6 +424,7 @@ final class Notebook {
     }
 
     func select(_ next: Feed) {
+        guard mediaImports == 0 else { message = "正在添加图片或视频，请稍候"; return }
         guard editing == nil else { message = "请先保存或取消正在编辑的记录"; return }
         if case .topic = next {
             if activePage != .journal { topicOrigin = activePage }
@@ -444,12 +497,12 @@ final class Notebook {
         }
     }
 
-    func quickPost(text: String, mood: String?) -> Bool {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+    func quickPost(text: String, mood: String?, media: [JournalMedia] = []) -> Bool {
+        guard mediaImports == 0, !media.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !importing, !readOnly, editing == nil else { return false }
         let now = Date()
         return commit([JournalEntry(day: CalendarDay.key(now), createdAt: now, modifiedAt: now,
-                                    text: text, mood: mood)] + entries)
+                                    text: text, mood: mood, media: media)] + entries)
     }
 
     @discardableResult
@@ -466,11 +519,12 @@ final class Notebook {
     }
 
     func post() {
-        guard editing == nil, !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard editing == nil, mediaImports == 0,
+              !draft.media.isEmpty || !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let date = Date()
         let target = draft.day ?? feed.day ?? CalendarDay.key(date)
         let entry = JournalEntry(id: draft.id, day: target, createdAt: date, modifiedAt: date,
-                                 text: draft.text, mood: draft.mood)
+                                 text: draft.text, mood: draft.mood, media: draft.media)
         guard commit([entry] + entries) else { return }
         writing = false
         draft = JournalDraft()
@@ -517,7 +571,7 @@ final class Notebook {
 
     var canResetWorkspace: Bool {
         !resettingWorkspace && !savingBatch && !syncing && !importing &&
-        !writing && !composingText && editing == nil
+        !writing && !composingText && editing == nil && mediaImports == 0
     }
 
     private static func forgetWorkspace(in preferences: UserDefaults) {
@@ -587,6 +641,8 @@ final class Notebook {
         }
 
         Self.forgetWorkspace(in: prefs)
+        unpublished.removeAll()
+        quickDraftMedia.removeAll()
         mode = .local
         hasLegacyFolder = false
         lastSync = nil
@@ -634,6 +690,11 @@ final class Notebook {
         setMode(.local)
     }
 
+    func backupAccess() -> (bookmark: Data, useChild: Bool)? {
+        guard mode == .folder, let data = prefs.data(forKey: Self.bookmarkKey) else { return nil }
+        return (data, prefs.bool(forKey: Self.childKey))
+    }
+
     private func setMode(_ newMode: SyncMode) {
         mode = newMode
         hasLegacyFolder = false
@@ -657,6 +718,7 @@ final class Notebook {
         guard !readOnly, mode != .local, !importing, !savingBatch, editing == nil else { return }
         guard !syncing else { syncAgain = true; return }
         let base = entries
+        let originals = mediaFolder
         let bookmark = prefs.data(forKey: Self.bookmarkKey)
         let useChild = prefs.bool(forKey: Self.childKey)
         syncing = true
@@ -671,7 +733,7 @@ final class Notebook {
             do {
                 let (result, refreshed) = try await Task.detached(priority: .utility) { () -> (FolderSyncResult, Data?) in
                     guard let bookmark else { throw CocoaError(.fileReadNoPermission) }
-                    return try SyncAccess.exchange(base, bookmark: bookmark, useChild: useChild)
+                    return try SyncAccess.exchange(base, bookmark: bookmark, useChild: useChild, mediaDirectory: originals)
                 }.value
                 if let refreshed { prefs.set(refreshed, forKey: Self.bookmarkKey) }
                 // Don't move an item under the insertion point while the user is typing.

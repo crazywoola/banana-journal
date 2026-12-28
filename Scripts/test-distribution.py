@@ -47,8 +47,13 @@ with tempfile.TemporaryDirectory() as folder:
 
 site = root / "Site"
 homepage = (site / "index.html").read_text()
-for anchor in ["updates", "video"]:
+for anchor in ["updates", "video", "cards"]:
     assert homepage.count(f'id="{anchor}"') == 1
+papers = re.findall(r'data-paper="([a-z]+)"', homepage)
+assert papers == ["hills", "apricot", "ink"]
+for paper in papers:
+    sample = site / f"assets/card-{paper}.webp"
+    assert sample.read_bytes()[8:12] == b"WEBP", f"Missing card preview for {paper}"
 for asset in re.findall(r'(?:src|href|poster)="(assets/[^"]+)"', homepage):
     assert (site / asset).is_file(), "Missing homepage asset " + asset
 captions = [(site / f"assets/intro-{lang}.vtt").read_text() for lang in ("zh", "en")]

@@ -13,6 +13,7 @@
 		089DE42603CA1B558B8AA89C /* MarkdownBody.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4DA75D18D907BFABDA9145 /* MarkdownBody.swift */; };
 		0E589735C6A20C716B7D3EDD /* OrganizePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F943E4AEE813F8FFEB5C207 /* OrganizePanel.swift */; };
 		11BBC459A196C188F572FF29 /* SettingsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 486D4D9952A2F7AD0A9A0045 /* SettingsPanel.swift */; };
+		1562B650A1CC0F54DD872E50 /* JournalMediaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB2D70A29D8A725E820069F /* JournalMediaView.swift */; };
 		1A50A59B0832B728C0B0C1BF /* MarkdownBody.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B4DA75D18D907BFABDA9145 /* MarkdownBody.swift */; };
 		1FCA2717D13219D9A82711EE /* NativeJournalEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E51613F9C254632A443D591 /* NativeJournalEditor.swift */; };
 		2119509E8AA884449C963012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E1316A7618CD4B4C13DDF4AA /* Assets.xcassets */; };
@@ -30,6 +31,7 @@
 		5BE749091B313EF13ED387E8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0A71B5110FC0A6BF1155E279 /* PrivacyInfo.xcprivacy */; };
 		5F29E2EA55B03DDFA2FF040C /* JournalCore in Frameworks */ = {isa = PBXBuildFile; productRef = 071BBF54946962520C0A337F /* JournalCore */; };
 		609FB3FF63DE4AE9C3C37705 /* JournalUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AD71046D81CF1DDB0B9FD86 /* JournalUITests.swift */; };
+		61DC7D98C1E48763CB3E2B4D /* MemoCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDDF6B10BE43789C1D5BCE27 /* MemoCard.swift */; };
 		62D626AABDB72472923CFC84 /* LibrarySetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC697688551247B79E849CD4 /* LibrarySetup.swift */; };
 		67491631862FE16A2358C8D6 /* SearchLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8B31D3273111E4958194EC8 /* SearchLibrary.swift */; };
 		6DD954E012D8DD1742F9438D /* SyncAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0ED1A9CC76AC7AE28C6CF2 /* SyncAccess.swift */; };
@@ -44,6 +46,7 @@
 		9620742467284CC59C4BA397 /* Notebook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F7437E27A34ABDC55F8F54 /* Notebook.swift */; };
 		9A1376F5CB6875268AA55ECE /* Notebook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F7437E27A34ABDC55F8F54 /* Notebook.swift */; };
 		9A3695263595804E32A4F557 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E1316A7618CD4B4C13DDF4AA /* Assets.xcassets */; };
+		A0E9302C0E263E040E744C7C /* MediaPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2E75D7DAB968EBC2E09812C /* MediaPicker.swift */; };
 		A4AAF00D3831AC308C07BF6D /* CalendarPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 970AC77510A2D1F8BAC3675D /* CalendarPanel.swift */; };
 		A4BD7F3210F28E09ADD8E32F /* CalendarUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54B7659D0021667439C115CA /* CalendarUITests.swift */; };
 		ADA927B157FD08BF27B4A11F /* SettingsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 486D4D9952A2F7AD0A9A0045 /* SettingsPanel.swift */; };
@@ -54,7 +57,10 @@
 		BB480DD4182C8E150D9FC54C /* InsightPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CBDB025BCDA8D7076D6A0A3 /* InsightPanel.swift */; };
 		BBD98E9C3E8B624971DA03F5 /* SearchLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8B31D3273111E4958194EC8 /* SearchLibrary.swift */; };
 		BC6531FFCF50DFFEDC30DF81 /* ReferenceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39A3DD20D687FC54A752C328 /* ReferenceUITests.swift */; };
+		C1E93556A0318D1CC0EF81E8 /* MemoCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDDF6B10BE43789C1D5BCE27 /* MemoCard.swift */; };
 		C948727DB3DD2D0AC871500D /* JournalHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2194C21503490D5BC90775E6 /* JournalHome.swift */; };
+		CBA8B6573D558E30A50A7F97 /* MediaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB9DEF28DBD5B166CEDE105E /* MediaUITests.swift */; };
+		CF96AE9B312989664EBEE520 /* JournalMediaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB2D70A29D8A725E820069F /* JournalMediaView.swift */; };
 		DD49B3E77AC1BE9CEE8FB354 /* BananaJournalApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D65F1375A98B805865B5384 /* BananaJournalApp.swift */; };
 		E30994945CCECFF169B253C1 /* Sidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7496571E82E5E74AE7C0A087 /* Sidebar.swift */; };
 		E345005F0FA65BE4B215D842 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2E66A43FC0F051D5C3D041A /* Appearance.swift */; };
@@ -67,6 +73,7 @@
 		F90D937C53B6B8224DA14347 /* Composer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA4658A14E7A7EB0F0A3B7B /* Composer.swift */; };
 		F9E2A08A874A191D7A193278 /* JournalHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2194C21503490D5BC90775E6 /* JournalHome.swift */; };
 		FDFBA319EBCE7791F6C021C6 /* EntryRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1F99B876D6B4E8B6FE9F8D6 /* EntryRow.swift */; };
+		FFBCCB53AD5410C87DE7A718 /* MediaPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2E75D7DAB968EBC2E09812C /* MediaPicker.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -85,6 +92,7 @@
 		135A329B632E9B646833F06F /* EntryReferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntryReferences.swift; sourceTree = "<group>"; };
 		168B6EF12BCE25F56E0E7515 /* BananaJournalIOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BananaJournalIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A8A3F757AF0515ED147C695 /* Sparkle-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sparkle-LICENSE.txt"; sourceTree = "<group>"; };
+		1DB2D70A29D8A725E820069F /* JournalMediaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalMediaView.swift; sourceTree = "<group>"; };
 		2194C21503490D5BC90775E6 /* JournalHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalHome.swift; sourceTree = "<group>"; };
 		2D0ED1A9CC76AC7AE28C6CF2 /* SyncAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncAccess.swift; sourceTree = "<group>"; };
 		30EA3FE5CAFEEACAA3933C5A /* TopicGraphView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicGraphView.swift; sourceTree = "<group>"; };
@@ -112,9 +120,12 @@
 		B8B31D3273111E4958194EC8 /* SearchLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchLibrary.swift; sourceTree = "<group>"; };
 		C9F7437E27A34ABDC55F8F54 /* Notebook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notebook.swift; sourceTree = "<group>"; };
 		CC697688551247B79E849CD4 /* LibrarySetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySetup.swift; sourceTree = "<group>"; };
+		CDDF6B10BE43789C1D5BCE27 /* MemoCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoCard.swift; sourceTree = "<group>"; };
 		E1316A7618CD4B4C13DDF4AA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E1F99B876D6B4E8B6FE9F8D6 /* EntryRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntryRow.swift; sourceTree = "<group>"; };
 		F2E66A43FC0F051D5C3D041A /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
+		F2E75D7DAB968EBC2E09812C /* MediaPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaPicker.swift; sourceTree = "<group>"; };
+		FB9DEF28DBD5B166CEDE105E /* MediaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaUITests.swift; sourceTree = "<group>"; };
 		FDD25327DCE4586AA1DAE7AB /* banana-journal */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "banana-journal"; path = .; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
@@ -145,6 +156,7 @@
 				5A3A2510C05258684C69ACB8 /* AppearanceUITests.swift */,
 				54B7659D0021667439C115CA /* CalendarUITests.swift */,
 				3AD71046D81CF1DDB0B9FD86 /* JournalUITests.swift */,
+				FB9DEF28DBD5B166CEDE105E /* MediaUITests.swift */,
 				39A3DD20D687FC54A752C328 /* ReferenceUITests.swift */,
 			);
 			path = iOSUI;
@@ -211,9 +223,12 @@
 				E1F99B876D6B4E8B6FE9F8D6 /* EntryRow.swift */,
 				5CBDB025BCDA8D7076D6A0A3 /* InsightPanel.swift */,
 				2194C21503490D5BC90775E6 /* JournalHome.swift */,
+				1DB2D70A29D8A725E820069F /* JournalMediaView.swift */,
 				57309A681D02C12C74C7D045 /* KeyPanel.swift */,
 				CC697688551247B79E849CD4 /* LibrarySetup.swift */,
 				4B4DA75D18D907BFABDA9145 /* MarkdownBody.swift */,
+				F2E75D7DAB968EBC2E09812C /* MediaPicker.swift */,
+				CDDF6B10BE43789C1D5BCE27 /* MemoCard.swift */,
 				8F943E4AEE813F8FFEB5C207 /* OrganizePanel.swift */,
 				9FCD84B3EC95396AEF957056 /* QuickCapture.swift */,
 				486D4D9952A2F7AD0A9A0045 /* SettingsPanel.swift */,
@@ -416,9 +431,12 @@
 				4F05F8A7FE275A098872B201 /* InsightKey.swift in Sources */,
 				02015177EA7C1A8398F0818A /* InsightPanel.swift in Sources */,
 				C948727DB3DD2D0AC871500D /* JournalHome.swift in Sources */,
+				CF96AE9B312989664EBEE520 /* JournalMediaView.swift in Sources */,
 				55C12105062563FF6560603E /* KeyPanel.swift in Sources */,
 				62D626AABDB72472923CFC84 /* LibrarySetup.swift in Sources */,
 				1A50A59B0832B728C0B0C1BF /* MarkdownBody.swift in Sources */,
+				FFBCCB53AD5410C87DE7A718 /* MediaPicker.swift in Sources */,
+				C1E93556A0318D1CC0EF81E8 /* MemoCard.swift in Sources */,
 				BAE7594D0741588A696B8546 /* NativeJournalEditor.swift in Sources */,
 				9620742467284CC59C4BA397 /* Notebook.swift in Sources */,
 				2340DAB7F19723DA32E996A0 /* OrganizePanel.swift in Sources */,
@@ -439,6 +457,7 @@
 				900C77EFE7650962A4D4A81B /* AppearanceUITests.swift in Sources */,
 				A4BD7F3210F28E09ADD8E32F /* CalendarUITests.swift in Sources */,
 				609FB3FF63DE4AE9C3C37705 /* JournalUITests.swift in Sources */,
+				CBA8B6573D558E30A50A7F97 /* MediaUITests.swift in Sources */,
 				BC6531FFCF50DFFEDC30DF81 /* ReferenceUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -458,9 +477,12 @@
 				2DA70F3CE2CD25CF18E5BBF3 /* InsightKey.swift in Sources */,
 				BB480DD4182C8E150D9FC54C /* InsightPanel.swift in Sources */,
 				F9E2A08A874A191D7A193278 /* JournalHome.swift in Sources */,
+				1562B650A1CC0F54DD872E50 /* JournalMediaView.swift in Sources */,
 				0745DD1E152DCBF8C9A794EE /* KeyPanel.swift in Sources */,
 				70EEAE4323C634E6705BB9F9 /* LibrarySetup.swift in Sources */,
 				089DE42603CA1B558B8AA89C /* MarkdownBody.swift in Sources */,
+				A0E9302C0E263E040E744C7C /* MediaPicker.swift in Sources */,
+				61DC7D98C1E48763CB3E2B4D /* MemoCard.swift in Sources */,
 				1FCA2717D13219D9A82711EE /* NativeJournalEditor.swift in Sources */,
 				9A1376F5CB6875268AA55ECE /* Notebook.swift in Sources */,
 				0E589735C6A20C716B7D3EDD /* OrganizePanel.swift in Sources */,
@@ -584,7 +606,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -607,7 +629,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "蕉记";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.4.1;
+				MARKETING_VERSION = 1.5.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -657,7 +679,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -674,7 +696,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "蕉记";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.4.1;
+				MARKETING_VERSION = 1.5.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.crazywoola.BananaJournal;

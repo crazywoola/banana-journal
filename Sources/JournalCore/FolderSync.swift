@@ -10,6 +10,7 @@ public struct FolderSyncResult: Sendable {
 
 enum FolderSyncError: LocalizedError {
     case unsafePath, invalidSnapshot, pendingDownload, providerConflict, changed
+    case missingMedia, invalidMedia, mediaConflict, unmanagedMedia
     case editedBackup(String)
 
     var errorDescription: String? {
@@ -19,6 +20,10 @@ enum FolderSyncError: LocalizedError {
         case .pendingDownload: "正在从 iCloud 下载日记，请稍后再试。"
         case .providerConflict: "云盘中有未解决的文件冲突，请保留所有版本并在云盘中解决冲突。"
         case .changed: "同步时文件发生变化，请稍后再试。"
+        case .missingMedia: "未找到日记引用的图片或视频。请检查 Media 文件夹和 iCloud 下载进度后重试。"
+        case .invalidMedia: "图片或视频的格式不正确，已暂停同步并保留原件。"
+        case .mediaConflict: "本机和备份中存在同名但内容不同的媒体文件。请先分别备份，未覆盖任一原件。"
+        case .unmanagedMedia: "无法确认本机媒体原件的归属，已暂停上传。请检查文件是否被替换，并重新导入需要保留的图片或视频。"
         case let .editedBackup(day): "云盘中的 \(day).md 备份已被其他编辑器修改，未覆盖原文件。请将该文件移出备份目录后再同步。"
         }
     }
@@ -28,7 +33,7 @@ enum FolderSyncError: LocalizedError {
 /// offline without racing over a shared filename. No peer files are ever removed.
 public enum FolderSync {
     private static let legacyDirectoryName = "BananaJournal Sync"
-    private static let installation: UUID = {
+    static let installation: UUID = {
         let key = "journal.folderSync.replicaID"
         let preferences = UserDefaults.standard
         if let id = preferences.string(forKey: key).flatMap(UUID.init(uuidString:)) { return id }
@@ -38,8 +43,9 @@ public enum FolderSync {
     }()
 
     /// Call serially off the main thread while holding security-scoped folder access.
-    public static func exchange(_ local: [JournalEntry], in folder: URL) throws -> FolderSyncResult {
-        try exchange(local, in: folder, replica: installation)
+    public static func exchange(_ local: [JournalEntry], in folder: URL,
+                                mediaDirectory: URL? = nil) throws -> FolderSyncResult {
+        try exchange(local, in: folder, replica: installation, mediaDirectory: mediaDirectory)
     }
 
     /// Replay edits made while exchange was running before committing its result.
@@ -70,9 +76,10 @@ public enum FolderSync {
                                 conflicts: result.conflicts + additions.count - changed.count)
     }
 
-    static func exchange(_ local: [JournalEntry], in folder: URL, replica: UUID) throws -> FolderSyncResult {
+    static func exchange(_ local: [JournalEntry], in folder: URL, replica: UUID,
+                         mediaDirectory: URL? = nil) throws -> FolderSyncResult {
         try JournalDisk.validate(local)
-        try checkDirectory(folder)
+        guard try WorkspaceReset.Directory(folder) != nil else { throw FolderSyncError.unsafePath }
         let directory = try subdirectory("Database", in: folder)
         let pages = try subdirectory(replica.uuidString, in: subdirectory("Journals", in: folder))
         let archives = try subdirectory(replica.uuidString, in: subdirectory("Backups", in: folder))
@@ -132,7 +139,12 @@ public enum FolderSync {
         // needs to be announced to peers. Only SQLite participates in merging.
         guard !result.entries.isEmpty || ownEntries != nil || hasOwnLegacySnapshot else { return result }
         let data = try ownEntries == result.entries ? nil : JournalDatabase.encode(result.entries)
+        let media = try FolderMedia(entries: result.entries, from: folder, to: mediaDirectory,
+                                    localEntries: local, previous: ownEntries ?? [])
         try backupPages(result.entries, previous: ownEntries ?? [], in: pages) {
+            // Never publish a database that points at a partially transferred video.
+            // Immutable originals are shared by snapshots, trash and historical BAKs.
+            try media.transfer()
             guard let data else { return }
             if let previous { try archive(previous, in: archives) }
             try coordinated(target, writing: true) { url in

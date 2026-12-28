@@ -34,7 +34,7 @@ struct InsightPanel: View {
     /// Preselection only. Request generation remains behind the explicit Send action.
     init(entries: [JournalEntry]) {
         var seen = Set<UUID>()
-        let live = entries.filter { $0.deletedAt == nil && seen.insert($0.id).inserted }
+        let live = entries.filter { $0.deletedAt == nil && !$0.text.isEmpty && seen.insert($0.id).inserted }
         candidates = live
         var accepted = [JournalEntry]()
         var warning: String?
@@ -154,6 +154,10 @@ struct InsightPanel: View {
             if selected.isEmpty {
                 Text("请勾选要分析的记录。").font(.callout).foregroundStyle(Color.quiet)
             }
+            if selected.contains(where: { !$0.media.isEmpty }) {
+                Text("只发送日期与正文，图片和视频留在日记库。")
+                    .font(.callout).foregroundStyle(Color.quiet)
+            }
             ForEach(ordered) { item in
                 VStack(alignment: .leading, spacing: 9) {
                     Button { toggle(item) } label: {
@@ -177,7 +181,7 @@ struct InsightPanel: View {
     }
 
     @ViewBuilder private var suggestions: some View {
-        let options = (candidates + (related ?? [])).filter { !ids.contains($0.id) }
+        let options = (candidates + (related ?? [])).filter { !$0.text.isEmpty && !ids.contains($0.id) }
         if !options.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("本机推荐 · 未勾选").font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
@@ -219,7 +223,7 @@ struct InsightPanel: View {
                 guard !Task.isCancelled else { return }
                 let snapshot = book.entries
                 let work = Task.detached(priority: .userInitiated) {
-                    try JournalInsights.candidates(in: snapshot, matching: filter.query)
+                    try JournalInsights.candidates(in: snapshot, matching: filter.query).filter { !$0.text.isEmpty }
                 }
                 let found = await withTaskCancellationHandler {
                     try? await work.value

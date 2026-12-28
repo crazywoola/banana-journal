@@ -424,11 +424,17 @@ private struct NewRecordComposer: View {
         @Bindable var book = book
         Composer(text: Binding(get: { book.draft.text }, set: { value in
             var draft = book.draft
-            if draft.text.isEmpty { draft.day = book.feed.day ?? book.today }
+            if draft.text.isEmpty && draft.media.isEmpty { draft.day = book.feed.day ?? book.today }
             draft.text = value
-            if value.isEmpty { draft.day = nil }
+            if value.isEmpty && draft.media.isEmpty { draft.day = nil }
             book.draft = draft
-        }), mood: $book.draft.mood, focused: $book.focusEditor, submit: book.post)
+        }), mood: $book.draft.mood, media: Binding(get: { book.draft.media }, set: { items in
+            var draft = book.draft
+            if draft.day == nil && !items.isEmpty { draft.day = book.feed.day ?? book.today }
+            draft.media = items
+            if items.isEmpty && draft.text.isEmpty { draft.day = nil }
+            book.draft = draft
+        }), focused: $book.focusEditor, submit: book.post)
             .disabled(book.editing != nil)
         if !book.writing, let key = book.draft.day, key != (book.feed.day ?? book.today) {
             HStack {

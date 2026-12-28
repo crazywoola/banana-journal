@@ -13,13 +13,13 @@
 
 The app interface is in Simplified Chinese. These instructions use the labels you’ll see on screen. Reloading the web demo clears its entries.
 
-- **Mac · macOS 14+** — [Download the universal DMG](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg) for Apple silicon or Intel. Quit the previous version, open the DMG and drag 蕉记 into Applications.
+- **Mac · macOS 14+** — [Download the universal DMG](https://github.com/crazywoola/banana-journal/releases/download/v1.5.0/BananaJournal-1.5.0-universal.dmg) for Apple silicon or Intel. Quit the previous version, open the DMG and drag 蕉记 into Applications.
 - **iPhone · iOS 17+** — Use Xcode on a Mac to [build and install the iPhone app](#build-from-source).
 
-**Verify the download** · Save the [SHA-256 checksum](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg.sha256) next to the DMG. Run this command in that folder and look for `OK` before installing.
+**Verify the download** · Save the [SHA-256 checksum](https://github.com/crazywoola/banana-journal/releases/download/v1.5.0/BananaJournal-1.5.0-universal.dmg.sha256) next to the DMG. Run this command in that folder and look for `OK` before installing.
 
 ```sh
-shasum -a 256 -c BananaJournal-1.4.1-universal.dmg.sha256
+shasum -a 256 -c BananaJournal-1.5.0-universal.dmg.sha256
 ```
 
 **Mac updates** · If you’re on 1.3 or earlier, install once by hand. From 1.4 onward, choose 蕉记 → 检查更新… to check GitHub Releases. Automatic checks are off by default. Installation requires confirmation.
@@ -57,15 +57,19 @@ Yes. In [设置 → 导入 Logseq 日记](Docs/Guide.md#文件与迁移), choose
 
 ### How do I back up or move my journal?
 
-**The app does not encrypt journal files, SQLite databases or exports. Keep them in a private folder.** Export a single Markdown file for reading. For migration, export JSON or SQLite to preserve entry IDs, links and Trash. Restoring a previous version with 从 BAK 找回旧版本 adds a copy and keeps the current entry.
+**The app does not encrypt journal files, SQLite databases or exports. Keep them in a private folder.** Choose 设置 → 日记与迁移 → 导出整库 ZIP to save your Markdown originals, media, SQLite snapshot and Trash in one archive. Unzip it and choose 从解压的整库文件夹恢复 to merge it into a library. Restoring a previous version with 从 BAK 找回旧版本 adds a copy and keeps the current entry.
 
 ### Does resetting delete iCloud backups?
 
-No. You can export JSON first in 设置 → 重置工作区. Typing `RESET` and confirming permanently clears local entries, Trash, drafts and the index. You can also remove local API keys. Reset disconnects iCloud and leaves cloud copies and other devices intact. Reconnecting merges the old entries back in.
+No. You can export a library ZIP first in 设置 → 重置工作区. Typing `RESET` and confirming permanently clears local entries, managed media, Trash, drafts and the index. You can also remove local API keys. Reset disconnects iCloud and leaves cloud copies and other devices intact. Reconnecting merges the old entries back in.
 
-## What’s new in [v1.4.1](https://github.com/crazywoola/banana-journal/releases/tag/v1.4.1)
+## What’s new in [v1.5.0](https://github.com/crazywoola/banana-journal/releases/tag/v1.5.0)
 
-A dot marks each day with an entry. Tap anywhere in a date’s cell, including the sixth row on iPhone. Preview System, Light or Dark appearance in Settings. The editor separates the toolbar from your text and highlights the active field as you write or search.
+- **Photos and video** · Attach originals even without a caption. Markdown uses relative links to `Media/` alongside `Journals/`. Update all devices to 1.5 before syncing attachments.
+- **[Share cards](https://banana-journal.pages.dev/?lang=en#cards)** · Select 分享卡片 in an entry’s menu. Edit an excerpt, pick a cover or hide the date, then share a PNG in one of three styles.
+- **Library ZIP** · One export includes daily Markdown, originals, SQLite and Trash. Unzip the archive to read your notes or restore them on another device.
+
+<p align="center"><a href="https://banana-journal.pages.dev/#cards"><img src="Site/assets/card-hills.webp" width="29%" alt="山岚 · Hills"> <img src="Site/assets/card-apricot.webp" width="29%" alt="杏笺 · Apricot"> <img src="Site/assets/card-ink.webp" width="29%" alt="夜读 · Night"></a></p>
 
 [Watch *A walk by the river* with English subtitles](https://banana-journal.pages.dev/?lang=en#video) · [Download MP4](https://banana-journal.pages.dev/assets/intro-zh.mp4) · [English subtitles](https://banana-journal.pages.dev/assets/intro-en.vtt)
 
@@ -88,4 +92,4 @@ Scripts/test-editor.sh
 python3 Scripts/check-secrets.py --all
 ```
 
-[Contributing](CONTRIBUTING.md) · [Changes and tests](Docs/Changes-1.4.md) · [Design](Docs/Design.md) · [Security](SECURITY.md) · [Release process](Docs/Release.md) · [MIT](LICENSE) · [Sparkle license](Docs/Sparkle-LICENSE.txt)
+[Contributing](CONTRIBUTING.md) · [Release notes](https://github.com/crazywoola/banana-journal/releases/tag/v1.5.0) · [Design](Docs/Design.md) · [Security](SECURITY.md) · [Release process](Docs/Release.md) · [MIT](LICENSE) · [Sparkle license](Docs/Sparkle-LICENSE.txt)

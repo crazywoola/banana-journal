@@ -9,6 +9,7 @@ struct EntryRow: View {
     @State private var expanded = false
     @State private var organizing = false
     @State private var insights = false
+    @State private var sharing = false
     @State private var reference: JournalReference?
 
     var body: some View {
@@ -20,9 +21,13 @@ struct EntryRow: View {
             }, set: { value in
                 if book.editing == entry.id { book.draft.edit = value }
             })
-            Composer(text: edit.text, mood: edit.mood, focused: $focus, editing: true, cancel: finish) {
+            Composer(text: edit.text, mood: edit.mood, media: edit.media, focused: $focus, editing: true, cancel: finish) {
                 let current = edit.wrappedValue
-                if book.change(entry.id, { $0.text = current.text; $0.mood = current.mood }) { finish() }
+                if book.change(entry.id, {
+                    $0.text = current.text
+                    $0.mood = current.mood
+                    $0.media = current.media
+                }) { finish() }
             }
         } else {
             VStack(alignment: .leading, spacing: 7) {
@@ -37,18 +42,21 @@ struct EntryRow: View {
                 }
                 let isLong = entry.text.utf8.count > 3000 || entry.text.prefix(2000).filter(\.isNewline).count > 14
                 let clipped = !expanded && isLong
-                MarkdownBody(text: clipped ? excerpt : entry.text, onTopic: { book.select(.topic($0)) },
-                             onReference: openReference, onToggleTask: { line in
-                    if entry.deletedAt == nil && book.editing == nil {
-                        book.change(entry.id) { $0.text = MarkdownPreview.togglingTask(in: $0.text, line: line) }
-                    }
-                })
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .simultaneousGesture(TapGesture(count: 2).onEnded { edit() })
+                if !entry.text.isEmpty {
+                    MarkdownBody(text: clipped ? excerpt : entry.text, onTopic: { book.select(.topic($0)) },
+                                 onReference: openReference, onToggleTask: { line in
+                        if entry.deletedAt == nil && book.editing == nil {
+                            book.change(entry.id) { $0.text = MarkdownPreview.togglingTask(in: $0.text, line: line) }
+                        }
+                    })
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { edit() })
+                }
                 if isLong {
                     Button(expanded ? "收起" : "展开全文") { expanded.toggle() }
                         .buttonStyle(.plain).foregroundStyle(Color.leaf)
                 }
+                if !entry.media.isEmpty { JournalMediaView(media: entry.media) }
                 if entry.deletedAt == nil { EntryReferenceStrip(id: entry.id, open: openReference) }
             }
             .padding(.horizontal, JournalStyle.Space.medium).padding(.top, 7).padding(.bottom, 18)
@@ -58,6 +66,7 @@ struct EntryRow: View {
             .contextMenu { actions }
             .sheet(isPresented: $organizing) { OrganizePanel(entry: entry) }
             .sheet(isPresented: $insights) { InsightPanel(entry: entry) }
+            .sheet(isPresented: $sharing) { MemoCard(entry: entry) }
             .sheet(item: $reference) { EntryReferenceReader(reference: $0) }
             .disabled(book.editing != nil)
         }
@@ -89,6 +98,8 @@ struct EntryRow: View {
 
     @ViewBuilder private var actions: some View {
         if entry.deletedAt == nil {
+            Button("分享卡片", systemImage: JournalIcon.shareCard) { sharing = true }
+                .accessibilityIdentifier("entry.share-card")
             Button("行内编辑", systemImage: JournalIcon.edit, action: edit)
             Button("引用到草稿", systemImage: JournalIcon.reference) { book.quoteInDraft(entry.id) }
                 .disabled(!book.canNavigate || book.readOnly)
@@ -97,7 +108,8 @@ struct EntryRow: View {
                 book.message = "引用链接已复制"
             }
             Button("关联洞察", systemImage: JournalIcon.insights) { insights = true }
-            Button("复制 Markdown", systemImage: JournalIcon.copy) { Clipboard.copy(entry.text) }
+                .disabled(entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("复制 Markdown", systemImage: JournalIcon.copy) { Clipboard.copy(entry.markdownWithMedia) }
             Divider()
             Button("移至回收站", systemImage: JournalIcon.trash, role: .destructive) {
                 book.change(entry.id) { $0.deletedAt = Date() }

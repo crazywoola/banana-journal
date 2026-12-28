@@ -16,6 +16,7 @@ struct Composer: View {
     @Environment(Notebook.self) private var book
     @Binding var text: String
     @Binding var mood: String?
+    @Binding var media: [JournalMedia]
     @Binding var focused: Bool
     var editing = false
     var cancel: (() -> Void)?
@@ -34,17 +35,31 @@ struct Composer: View {
     @State private var formatting = false
     @State private var showingMoods = false
     @State private var height: CGFloat = 88
+    @State private var mediaPicker = MediaPickerState()
 
-    private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var enabled: Bool { !empty && !composing && !book.readOnly }
+    private var attachments: MediaPicker {
+        MediaPicker(state: mediaPicker, book: book, workspace: book.workspaceID, media: $media, draftID: {
+            editing ? book.editing : (book.editing == nil ? book.draft.id : nil)
+        })
+    }
+
+    private var empty: Bool { media.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var enabled: Bool { !empty && !composing && !book.readOnly && book.mediaImports == 0 }
     private var inputHeight: CGFloat {
+        if preview && !media.isEmpty { return 256 }
         return max(editing ? 125 : 88, min(height + 14, editing ? 245 : 180))
+    }
+
+    private var writingHeight: CGFloat {
+        // Leave room for typing with the keyboard up on a small phone.
+        let thumbnails: CGFloat = !preview && !media.isEmpty ? 80 + JournalStyle.Space.medium : 0
+        return max(viewport, 228 + thumbnails + (formatting && !preview ? 56 : 0))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
             if writing { writingBar }
-            if formatting { formatBar }
+            if formatting && !preview { formatBar }
             ZStack(alignment: .topLeading) {
                 Text(verbatim: String(text.prefix(1200))).font(.system(size: 17)).lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
@@ -60,14 +75,20 @@ struct Composer: View {
                 NativeJournalEditor(text: $text, focused: $focused, isComposing: $composing,
                                     insertion: $insertion, fontSize: writing ? CGFloat(writingSize) : nil,
                                     fontDesign: writing && serif ? .serif : .default,
-                                    onOpenTopic: openTopic, onOpenReference: openReference) { if enabled { submit() } }
+                                    onOpenTopic: openTopic, onOpenReference: openReference,
+                                    onMedia: attachments.receive) { if enabled { submit() } }
                     .accessibilityLabel(editing ? "编辑记录" : "写下想法")
                     .opacity(preview ? 0 : 1).allowsHitTesting(!preview).accessibilityHidden(preview)
                 if preview {
                     ScrollView {
-                        MarkdownBody(text: text, onTopic: openTopic, onReference: openReference, onToggleTask: { line in
-                            text = MarkdownPreview.togglingTask(in: text, line: line)
-                        }).frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                            if !text.isEmpty {
+                                MarkdownBody(text: text, onTopic: openTopic, onReference: openReference, onToggleTask: { line in
+                                    text = MarkdownPreview.togglingTask(in: text, line: line)
+                                })
+                            }
+                            if !media.isEmpty { JournalMediaView(media: media) }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }.frame(height: writing ? nil : inputHeight)
@@ -78,9 +99,13 @@ struct Composer: View {
                         ToolButton(icon: JournalIcon.focus, label: "专注写作", size: 17) {
                             book.toggleWriting()
                             focused = true
-                        }.disabled(composing).offset(x: 5, y: -6)
+                        }.disabled(composing || book.mediaImports > 0).offset(x: 5, y: -6)
                     }
                 }
+            if !preview && !media.isEmpty {
+                JournalMediaView(media: media, onRemove: attachments.remove)
+                    .disabled(composing || book.mediaImports > 0)
+            }
             Rectangle().fill(Color.hairline.opacity(0.8)).frame(height: 1)
                 .accessibilityHidden(true)
             HStack(spacing: 2) {
@@ -97,11 +122,13 @@ struct Composer: View {
                 ViewThatFits(in: .horizontal) {
                     editingTools(compact: false)
                     editingTools(compact: true)
+                    editingTools(compact: true, narrow: true)
                 }
                 Spacer(minLength: 1)
                 if let cancel, !writing {
                     Button("取消", action: cancel).buttonStyle(.plain).foregroundStyle(Color.quiet)
                         .font(JournalStyle.TypeStyle.body).fixedSize().padding(.trailing, 6)
+                        .disabled(book.mediaImports > 0)
                 }
                 Button {
                     preview = false
@@ -124,13 +151,14 @@ struct Composer: View {
         #else
         .padding(.top, writing ? 6 : 19).padding(.bottom, writing ? 9 : 14)
         #endif
-        .frame(height: writing ? max(228, viewport) : nil)
+        .frame(height: writing ? writingHeight : nil)
         .background {
             if !writing {
                 Color.clear.paperSurface(focused: focused, radius: JournalStyle.Radius.editor)
             }
         }
         .shadow(color: writing ? .clear : Color.softShadow, radius: 11, y: 4)
+        .modifier(attachments)
         .sheet(item: $reference) { EntryReferenceReader(reference: $0) }
         .sheet(isPresented: $pickingReference, onDismiss: insertReference) {
             EntryReferencePicker { pendingReference = $0.id }
@@ -153,20 +181,30 @@ struct Composer: View {
         insertion = JournalReference.markdown(for: entry)
     }
 
-    private func editingTools(compact: Bool) -> some View {
+    private func editingTools(compact: Bool, narrow: Bool = false) -> some View {
         HStack(spacing: 2) {
             if !preview {
+                attachments.button.disabled(composing)
                 if !compact {
                     ToolButton(icon: JournalIcon.tag, label: "添加标签") { insertion = "#" }.disabled(composing)
                     ToolButton(icon: JournalIcon.link, label: "插入双链 [[主题]]") { insertion = "[[" }.disabled(composing)
                 }
-                ToolButton(icon: JournalIcon.reference, label: "引用日记") {
-                    pickingReference = true
-                }.disabled(composing)
+                if !narrow {
+                    ToolButton(icon: JournalIcon.reference, label: "引用日记") {
+                        pickingReference = true
+                    }.disabled(composing)
+                }
                 if compact {
                     Menu {
                         Button("添加标签", systemImage: JournalIcon.tag) { insertion = "#" }
                         Button("插入双链 [[主题]]", systemImage: JournalIcon.link) { insertion = "[[" }
+                        if narrow {
+                            Button("引用日记", systemImage: JournalIcon.reference) { pickingReference = true }
+                            Button("预览 Markdown", systemImage: JournalIcon.preview) {
+                                preview = true
+                                focused = false
+                            }.disabled(empty)
+                        }
                         Button("Markdown 样式", systemImage: JournalIcon.format) { formatting.toggle() }
                         #if os(iOS)
                         if focused && !editing && !writing {
@@ -181,11 +219,13 @@ struct Composer: View {
                     }
                 }
             }
-            ToolButton(icon: preview ? JournalIcon.edit : JournalIcon.preview, label: preview ? "继续编辑" : "预览 Markdown",
-                       active: preview) {
-                preview.toggle()
-                focused = !preview
-            }.disabled(composing || (empty && !preview))
+            if !narrow || preview {
+                ToolButton(icon: preview ? JournalIcon.edit : JournalIcon.preview, label: preview ? "继续编辑" : "预览 Markdown",
+                           active: preview) {
+                    preview.toggle()
+                    focused = !preview
+                }.disabled(composing || (empty && !preview))
+            }
             #if os(iOS)
             if !compact && focused && !editing && !writing {
                 ToolButton(icon: JournalIcon.keyboard, label: "收起键盘") { focused = false }
@@ -205,7 +245,8 @@ struct Composer: View {
                 Label("返回", systemImage: JournalIcon.back)
                     .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.leaf)
                     .frame(minHeight: JournalStyle.actionHeight).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("退出专注写作").help("退出专注写作").disabled(composing)
+            }.buttonStyle(.plain).accessibilityLabel("退出专注写作").help("退出专注写作")
+                .disabled(composing || book.mediaImports > 0)
             Spacer(minLength: 2)
             Text("\(text.count) 字").monospacedDigit().font(JournalStyle.TypeStyle.label)
                 .lineLimit(1).minimumScaleFactor(0.75)
@@ -237,19 +278,20 @@ struct Composer: View {
 
     private var formatBar: some View {
         VStack(spacing: 7) {
-            HStack(spacing: 1) {
-                format(JournalIcon.bold, "加粗", "**")
-                format(JournalIcon.italic, "斜体", "*")
-                format(JournalIcon.strike, "删除线", "~~")
-                format(JournalIcon.code, "代码", "\u{60}")
-                format(JournalIcon.heading, "标题", "# ")
-                format(JournalIcon.quote, "引用", "> ")
-                format(JournalIcon.list, "列表", "- ")
-                format(JournalIcon.tasks, "待办", "- [ ] ")
-                Spacer(minLength: 0)
-            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 1) {
+                    format(JournalIcon.bold, "加粗", "**")
+                    format(JournalIcon.italic, "斜体", "*")
+                    format(JournalIcon.strike, "删除线", "~~")
+                    format(JournalIcon.code, "代码", "\u{60}")
+                    format(JournalIcon.heading, "标题", "# ")
+                    format(JournalIcon.quote, "引用", "> ")
+                    format(JournalIcon.list, "列表", "- ")
+                    format(JournalIcon.tasks, "待办", "- [ ] ")
+                }
+            }.frame(height: JournalStyle.tool).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             Divider()
-        }.disabled(composing || preview)
+        }.disabled(composing)
     }
 
     private func format(_ icon: String, _ label: String, _ value: String) -> some View {

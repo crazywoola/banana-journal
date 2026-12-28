@@ -66,9 +66,16 @@ final class JournalMarkdownStore: @unchecked Sendable {
         }
     }
 
-    func withDraftAccess<T>(_ work: () throws -> T) throws -> T {
+    func withDraftAccess<T>(discarding original: JournalMedia? = nil, _ work: () throws -> T) throws -> T {
         try Self.lock.withLock {
             try prepareWorkspace()
+            // Another writer may have just committed a note or restored an
+            // index referencing the original. Do not trust a stale session.
+            if let original {
+                guard let baseline, try Files.read(files.index).map(Files.digest) == baseline.indexHash,
+                      !baseline.entries.contains(where: { $0.media.contains(original) })
+                else { throw JournalMarkdownError.changed }
+            }
             return try work()
         }
     }
@@ -114,15 +121,19 @@ final class JournalMarkdownStore: @unchecked Sendable {
                 if let record = byID[id] {
                     var value = record.entry
                     guard value.deletedAt == nil, value.day == day else { throw JournalError.invalid }
+                    if !value.media.isEmpty && block.damagedFooter {
+                        throw JournalMarkdownError.mediaFooter(day)
+                    }
                     value.text = block.text
-                    if record.textHash != hash {
+                    if record.textHash != hash || value.media != block.media {
+                        value.media = block.media
                         value.modifiedAt = Date()
                         changed = true
                     }
                     live[id] = value
                 } else {
                     let value = JournalEntry(id: id, day: day, createdAt: noon.addingTimeInterval(-Double(offset)),
-                                             text: block.text)
+                                             text: block.text, media: block.media)
                     live[id] = value
                     added.append(value)
                 }
@@ -149,7 +160,8 @@ final class JournalMarkdownStore: @unchecked Sendable {
             let previous = Dictionary(uniqueKeysWithValues: legacy.map { ($0.id, $0) })
             for item in added {
                 if let original = previous[item.id],
-                   original.text != item.text || original.day != item.day || original.deletedAt != nil {
+                   original.text != item.text || original.media != item.media
+                    || original.day != item.day || original.deletedAt != nil {
                     throw JournalMarkdownError.changed
                 }
             }
@@ -172,7 +184,9 @@ final class JournalMarkdownStore: @unchecked Sendable {
         for day in Set(old.keys).union(new.keys).sorted() {
             let before = (old[day] ?? []).sorted(by: JournalEntry.newestFirst)
             let after = (new[day] ?? []).sorted(by: JournalEntry.newestFirst)
-            if before.elementsEqual(after, by: { $0.id == $1.id && $0.text.utf8.elementsEqual($1.text.utf8) }) {
+            if before.elementsEqual(after, by: {
+                $0.id == $1.id && $0.media == $1.media && $0.text.utf8.elementsEqual($1.text.utf8)
+            }) {
                 continue
             }
             // Reuse text digests for byte-identical days. A star or mood change

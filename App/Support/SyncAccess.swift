@@ -42,15 +42,16 @@ enum SyncAccess {
         try withFolder(previous) { _, refreshed in refreshed ?? previous }
     }
 
-    static func exchange(_ entries: [JournalEntry], bookmark: Data, useChild: Bool) throws -> (FolderSyncResult, Data?) {
+    static func exchange(_ entries: [JournalEntry], bookmark: Data, useChild: Bool,
+                         mediaDirectory: URL) throws -> (FolderSyncResult, Data?) {
         try withFolder(bookmark) { url, refreshed in
             let library = useChild ? url.appendingPathComponent("蕉记", isDirectory: true) : url
             // Never recreate a moved root or follow a link on a later sync.
-            return (try FolderSync.exchange(entries, in: library), refreshed)
+            return (try FolderSync.exchange(entries, in: library, mediaDirectory: mediaDirectory), refreshed)
         }
     }
 
-    private static func withFolder<T>(_ bookmark: Data, _ operation: (URL, Data?) throws -> T) throws -> T {
+    static func withFolder<T>(_ bookmark: Data, _ operation: (URL, Data?) throws -> T) throws -> T {
         #if os(macOS)
         let options: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI]
         #else

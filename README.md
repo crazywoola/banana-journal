@@ -19,15 +19,15 @@ The app interface is in Simplified Chinese. These instructions use the labels yo
 
 | 平台 · Platform | 简体中文 | English |
 | --- | --- | --- |
-| **Mac** · macOS 14+ | [下载通用版 DMG](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg)，支持 Apple 芯片和 Intel。退出旧版，打开 DMG，把「蕉记」拖入「应用程序」。 | [Download the universal DMG](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg) for Apple silicon or Intel. Quit the previous version, open the DMG and drag 蕉记 into Applications. |
+| **Mac** · macOS 14+ | [下载通用版 DMG](https://github.com/crazywoola/banana-journal/releases/download/v1.5.0/BananaJournal-1.5.0-universal.dmg)，支持 Apple 芯片和 Intel。退出旧版，打开 DMG，把「蕉记」拖入「应用程序」。 | [Download the universal DMG](https://github.com/crazywoola/banana-journal/releases/download/v1.5.0/BananaJournal-1.5.0-universal.dmg) for Apple silicon or Intel. Quit the previous version, open the DMG and drag 蕉记 into Applications. |
 | **iPhone** · iOS 17+ | 目前需在 Mac 上用 Xcode [从源码安装](#从源码运行)。 | Use Xcode on a Mac to [build and install the iPhone app](#从源码运行). |
 
 **校验下载 · Verify the download**<br>
-把 [SHA-256 校验文件](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg.sha256) 和 DMG 放在同一目录。安装前在该目录运行以下命令，确认结果为 `OK`。<br>
-Save the [SHA-256 checksum](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg.sha256) next to the DMG. Run this command in that folder and look for `OK` before installing.
+把 [SHA-256 校验文件](https://github.com/crazywoola/banana-journal/releases/download/v1.5.0/BananaJournal-1.5.0-universal.dmg.sha256) 和 DMG 放在同一目录。安装前在该目录运行以下命令，确认结果为 `OK`。<br>
+Save the [SHA-256 checksum](https://github.com/crazywoola/banana-journal/releases/download/v1.5.0/BananaJournal-1.5.0-universal.dmg.sha256) next to the DMG. Run this command in that folder and look for `OK` before installing.
 
 ```sh
-shasum -a 256 -c BananaJournal-1.4.1-universal.dmg.sha256
+shasum -a 256 -c BananaJournal-1.5.0-universal.dmg.sha256
 ```
 
 **Mac 更新 · Mac updates**<br>
@@ -79,21 +79,27 @@ Yes. In [设置 → 导入 Logseq 日记](Docs/Guide.md#文件与迁移), choose
 
 ### 如何备份和迁移日记？ · How do I back up or move my journal?
 
-**蕉记不会加密日记文件、SQLite 数据库或导出文件，请将它们保存在私人目录。** 单文件 Markdown 便于阅读。迁移时导出 JSON 备份或 SQLite 数据库，可以保留记录编号、引用和回收站。通过「从 BAK 找回旧版本」恢复的正文会另存为副本。
+**蕉记不会加密日记文件、SQLite 数据库或导出文件，请将它们保存在私人目录。** 在「设置 → 日记与迁移」点「导出整库 ZIP」，一次带走原始 Markdown、媒体原件、SQLite 快照和回收站。换设备时解压，选择「从解压的整库文件夹恢复」。通过「从 BAK 找回旧版本」恢复的正文会另存为副本。
 
-**The app does not encrypt journal files, SQLite databases or exports. Keep them in a private folder.** Export a single Markdown file for reading. For migration, export JSON or SQLite to preserve entry IDs, links and Trash. Restoring a previous version with 从 BAK 找回旧版本 adds a copy and keeps the current entry.
+**The app does not encrypt journal files, SQLite databases or exports. Keep them in a private folder.** Choose 设置 → 日记与迁移 → 导出整库 ZIP to save your Markdown originals, media, SQLite snapshot and Trash in one archive. Unzip it and choose 从解压的整库文件夹恢复 to merge it into a library. Restoring a previous version with 从 BAK 找回旧版本 adds a copy and keeps the current entry.
 
 ### 重置会删除 iCloud 备份吗？ · Does resetting delete iCloud backups?
 
-不会。在「设置 → 重置工作区」可先导出 JSON。输入 `RESET` 并确认后，本机日记、回收站、草稿和索引会永久清除。可另选移除本机 API 密钥。重置会断开 iCloud，保留云端和其他设备的数据，重新连接会合并旧记录。
+不会。在「设置 → 重置工作区」可先导出整库 ZIP。输入 `RESET` 并确认后，本机日记、受管理的媒体、回收站、草稿和索引会永久清除。可另选移除本机 API 密钥。重置会断开 iCloud，保留云端和其他设备的数据，重新连接会合并旧记录。
 
-No. You can export JSON first in 设置 → 重置工作区. Typing `RESET` and confirming permanently clears local entries, Trash, drafts and the index. You can also remove local API keys. Reset disconnects iCloud and leaves cloud copies and other devices intact. Reconnecting merges the old entries back in.
+No. You can export a library ZIP first in 设置 → 重置工作区. Typing `RESET` and confirming permanently clears local entries, managed media, Trash, drafts and the index. You can also remove local API keys. Reset disconnects iCloud and leaves cloud copies and other devices intact. Reconnecting merges the old entries back in.
 
-## 最新功能 · What’s new in [v1.4.1](https://github.com/crazywoola/banana-journal/releases/tag/v1.4.1)
+## 最新功能 · What’s new in [v1.5.0](https://github.com/crazywoola/banana-journal/releases/tag/v1.5.0)
 
-日历用圆点标出写过日记的日子，整格都能点，iPhone 也能选到第六行的日期。设置里可即时预览跟随系统、浅色或深色外观。编辑器把工具栏与正文分开，输入和搜索时会标出焦点。
+- **图片与视频**　点编辑器里的照片按钮，可以只保存图片或视频。原件放在与 `Journals/` 并列的 `Media/` 目录，Markdown 以相对路径引用。请先将同步设备都升级到 1.5。
+- **[分享卡片](https://banana-journal.pages.dev/#cards)**　点单条记录「更多操作 → 分享卡片」，选择山岚、杏笺或夜读。可改摘录、隐藏日期、选封面，分享一张 PNG。
+- **整库打包**　「设置 → 日记与迁移 → 导出整库 ZIP」一次备份。解压后可以直接打开原文，也可以[恢复到另一台设备](Docs/Guide.md#搜索与整库迁移)。
 
-A dot marks each day with an entry. Tap anywhere in a date’s cell, including the sixth row on iPhone. Preview System, Light or Dark appearance in Settings. The editor separates the toolbar from your text and highlights the active field as you write or search.
+- **Photos and video** · Attach originals even without a caption. Markdown uses relative links to `Media/` alongside `Journals/`. Update all devices to 1.5 before syncing attachments.
+- **[Share cards](https://banana-journal.pages.dev/?lang=en#cards)** · Select 分享卡片 in an entry’s menu. Edit an excerpt, pick a cover or hide the date, then share a PNG in one of three styles.
+- **Library ZIP** · One export includes daily Markdown, originals, SQLite and Trash. Unzip the archive to read your notes or restore them on another device.
+
+<p align="center"><a href="https://banana-journal.pages.dev/#cards"><img src="Site/assets/card-hills.webp" width="29%" alt="山岚 · Hills"> <img src="Site/assets/card-apricot.webp" width="29%" alt="杏笺 · Apricot"> <img src="Site/assets/card-ink.webp" width="29%" alt="夜读 · Night"></a></p>
 
 [从河边的一次散步说起](https://banana-journal.pages.dev/#video) · [A walk by the river](https://banana-journal.pages.dev/?lang=en#video) · [下载视频 / MP4](https://banana-journal.pages.dev/assets/intro-zh.mp4) · [英文字幕 / English subtitles](https://banana-journal.pages.dev/assets/intro-en.vtt)
 
@@ -121,4 +127,4 @@ Scripts/test-editor.sh
 python3 Scripts/check-secrets.py --all
 ```
 
-[参与开发 / Contributing](CONTRIBUTING.md) · [版本改进与测试 / Changes and tests](Docs/Changes-1.4.md) · [设计 / Design](Docs/Design.md) · [安全与隐私 / Security](SECURITY.md) · [发布流程 / Releases](Docs/Release.md) · [MIT](LICENSE) · [Sparkle 许可证 / License](Docs/Sparkle-LICENSE.txt)
+[参与开发 / Contributing](CONTRIBUTING.md) · [更新说明 / Release notes](https://github.com/crazywoola/banana-journal/releases/tag/v1.5.0) · [设计 / Design](Docs/Design.md) · [安全与隐私 / Security](SECURITY.md) · [发布流程 / Releases](Docs/Release.md) · [MIT](LICENSE) · [Sparkle 许可证 / License](Docs/Sparkle-LICENSE.txt)

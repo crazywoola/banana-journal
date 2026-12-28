@@ -316,6 +316,122 @@ private enum WorkspaceChecks {
                    book.referenceTarget(a.id) == nil, "Disconnect references on reset")
     }
 
+    static func mediaRoundTrip(_ root: URL) async throws {
+        let preferences = prefs()
+        let book = Notebook(directory: root, preferences: preferences)
+        let source = root.deletingLastPathComponent().appending(path: "sample.png")
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")!
+        try png.write(to: source)
+        let photo = try JournalMedia.importFile(source, into: book.mediaFolder)
+        book.markUnpublished([photo])
+        book.draft.media = [photo]
+        book.draft.day = day
+        book.mediaImports = 1
+        book.post()
+        try expect(book.entries.isEmpty && !book.canResetWorkspace, "In-flight import must block save and reset")
+        book.mediaImports = 0
+        book.flushDraft()
+        try expect(try JournalDisk(directory: root).loadDraft().media == [photo], "Persist media-only draft")
+        book.post()
+        try await waitForIndex(book)
+        try expect(book.entries.first?.media == [photo] && book.draft.media.isEmpty, "Save without body text")
+        let saved = book.entries[0]
+        try expect(saved.day == day && saved.text.isEmpty, "Media-only entry keeps chosen date")
+        let original = photo.url(in: book.mediaFolder)
+        let markdown = try String(contentsOf: book.journalFolder.appending(path: day + ".md"), encoding: .utf8)
+        try expect(markdown.contains("../Media/" + photo.filename), "Portable relative media path")
+        book.startEditing(saved)
+        let second = try JournalMedia.importFile(source, into: book.mediaFolder)
+        book.markUnpublished([second])
+        book.draft.edit?.media = [second]
+        book.discardUnpublished(photo)
+        book.finishEditing()
+        try expect(try Data(contentsOf: original) == png, "Cancel must retain published original")
+        try expect(!files.fileExists(atPath: second.url(in: book.mediaFolder).path), "Cancel cleans new copy")
+        book.startEditing(saved)
+        book.draft.edit?.media = []
+        book.flushDraft()
+        let reopened = Notebook(directory: root, preferences: preferences)
+        try expect(reopened.editing == saved.id && reopened.draft.edit?.media.isEmpty == true, "Recover a media-only edit")
+        reopened.finishEditing()
+        try expect(reopened.quickPost(text: "", mood: nil, media: [photo]), "Quick capture accepts photo only")
+        try await waitForIndex(reopened)
+        try expect(reopened.entries.count == 2 && reopened.entries.allSatisfy { $0.media == [photo] }, "Both entries keep their original")
+    }
+
+    static func draftMediaRecovery(_ root: URL) async throws {
+        let preferences = prefs()
+        let book = Notebook(directory: root, preferences: preferences)
+        let source = root.appending(path: "source.mp4")
+        let bytes = Data([0, 0, 0, 16]) + Data("ftypmp42".utf8) + Data(repeating: 0, count: 2_000_000)
+        try bytes.write(to: source)
+        func video() throws -> JournalMedia { try JournalMedia.importFile(source, into: book.mediaFolder) }
+        func exists(_ item: JournalMedia) -> Bool { files.fileExists(atPath: item.url(in: book.mediaFolder).path) }
+        struct MenuDraft: Encodable { let text = ""; let media: [JournalMedia] }
+        func saveMenu(_ media: [JournalMedia]) throws {
+            try JSONEncoder().encode(MenuDraft(media: media)).write(to: book.quickDraftURL, options: .atomic)
+        }
+        let main = try video(), edit = try video(), menu = try video(), shared = try video()
+        let replaced = try video(), history = try video(), unknown = try video()
+        let entry = JournalEntry(day: day, text: "Existing")
+        try expect(book.commit([entry]), "Seed note for restored inline edit")
+        let unsaved = try video()
+        book.markUnpublished([unsaved])
+        book.draft.day = day
+        book.draft.media = [unsaved]
+        let page = book.journalFolder.appending(path: day + ".md")
+        let content = try Data(contentsOf: page)
+        try (content + Data("\nExternal revision".utf8)).write(to: page)
+        book.post()
+        try expect(book.draft.media == [unsaved] && book.entries.count == 1, "External edit rejects conflicting save")
+        try content.write(to: page)
+        book.draft.media = []
+        book.discardUnpublished(unsaved)
+        try expect(!exists(unsaved), "Failed save must not revoke cleanup rights")
+        book.markUnpublished([main, edit, menu, shared, replaced, history])
+        book.draft.media = [main, shared, replaced, history, unknown]
+        try saveMenu([menu, shared])
+        book.startEditing(entry)
+        book.draft.edit?.media = [edit]
+        book.flushDraft()
+        try await waitForIndex(book)
+
+        let next = Notebook(directory: root, preferences: preferences)
+        next.finishEditing()
+        try expect(!exists(edit) && exists(main), "Cancel restored inline edit without touching new-entry draft")
+        next.discardUnpublished(main)
+        try expect(exists(main), "A current draft keeps its original")
+        next.draft.media.removeAll { $0 == main || $0 == shared }
+        next.discardUnpublished(main)
+        next.discardUnpublished(shared)
+        try expect(!exists(main) && exists(shared), "Clean restored video but protect the menu bar draft")
+        next.quickDraftMedia = [shared]
+        try saveMenu([])
+        next.discardUnpublished(shared)
+        try expect(exists(shared), "Protect unsaved menu bar references")
+        next.quickDraftMedia = []
+        next.discardUnpublished(shared)
+        next.discardUnpublished(menu)
+        try expect(!exists(shared) && !exists(menu), "Removing the last draft reference reclaims each video")
+        try expect(next.change(entry.id) { $0.media = [history]; $0.deletedAt = Date() }, "Publish in Trash")
+        try expect(next.change(entry.id) { $0.media = [] }, "Unlink historical original")
+        next.flushDraft()
+        try await waitForIndex(next)
+
+        let replacement = replaced.url(in: next.mediaFolder)
+        try bytes.write(to: replacement, options: .atomic)
+        try FolderSync.markManagedMedia(replaced, in: next.mediaFolder)
+        let last = Notebook(directory: root, preferences: preferences)
+        last.draft.media = []
+        [replaced, history, unknown].forEach(last.discardUnpublished)
+        try expect(exists(replaced) && exists(history) && exists(unknown), "Protect replacement, history and unregistered files")
+        try expect(try Data(contentsOf: source) == bytes, "Never modify the input file")
+        try await waitForIndex(last)
+        try await last.resetWorkspace()
+        try expect(!files.fileExists(atPath: root.appending(path: "DraftMedia.json").path), "Reset draft media registrations")
+        try await waitForIndex(last)
+    }
+
     static func main() async {
         do {
             let root = URL(filePath: files.currentDirectoryPath, directoryHint: .isDirectory)
@@ -327,6 +443,8 @@ private enum WorkspaceChecks {
             let marker = Data("remote fixture".utf8)
             try marker.write(to: external)
             try await staleSearch(root.appending(path: "search"))
+            try await mediaRoundTrip(root.appending(path: "media-workspace"))
+            try await draftMediaRecovery(root.appending(path: "draft-media"))
             try await references(root.appending(path: "references"))
             try await resetAndRestart(root.appending(path: "local"))
             try await refusals(root.appending(path: "rejection"), outside: external)

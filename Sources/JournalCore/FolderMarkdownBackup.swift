@@ -28,7 +28,9 @@ extension FolderSync {
             // Don't read (or cause iCloud to download) thousands of unchanged
             // pages every minute. A missing page gets repaired on the next sync.
             if names.contains(name) || names.contains(placeholder),
-               prior.elementsEqual(desired, by: { $0.id == $1.id && $0.text.utf8.elementsEqual($1.text.utf8) }) {
+               prior.elementsEqual(desired, by: {
+                   $0.id == $1.id && $0.media == $1.media && $0.text.utf8.elementsEqual($1.text.utf8)
+               }) {
                 continue
             }
             if names.contains(placeholder) {
@@ -51,9 +53,9 @@ extension FolderSync {
                     return try Data(contentsOf: file)
                 }
             }
-            let next = desired.isEmpty ? nil : JournalMarkdownCodec.encode(desired)
+            let next = desired.isEmpty ? nil : JournalMarkdownCodec.encode(desired, mediaPath: "../../Media")
             if existing == next { continue } // Also handles an interrupted export.
-            if let existing, prior.isEmpty || existing != JournalMarkdownCodec.encode(prior) {
+            if let existing, prior.isEmpty || existing != JournalMarkdownCodec.encode(prior, mediaPath: "../../Media") {
                 throw FolderSyncError.editedBackup(day)
             }
             changes.append(PageWrite(url: url, before: existing, after: next))

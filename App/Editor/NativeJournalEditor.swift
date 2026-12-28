@@ -1,4 +1,15 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// Keep attachments separate from the text storage, its caret and undo history.
+enum EditorMediaInput {
+    case file(URL)
+    #if os(macOS)
+    case image(Data, UTType)
+    #else
+    case provider(NSItemProvider, UTType)
+    #endif
+}
 
 /// The native text view owns selection, dictation and uncommitted IME input.
 /// SwiftUI only receives committed text, so draft writes cannot save a phonetic candidate.
@@ -12,6 +23,7 @@ struct NativeJournalEditor {
     var fontDesign: Font.Design = .default
     var onOpenTopic: ((String) -> Void)? = nil
     var onOpenReference: ((UUID) -> Void)? = nil
+    var onMedia: (([EditorMediaInput]) -> Void)? = nil
     var onSubmit: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -26,6 +38,7 @@ struct NativeJournalEditor {
         let history = UndoManager()
         var openTopic: ((String) -> Void)? { model.onOpenTopic }
         var openReference: ((UUID) -> Void)? { model.onOpenReference }
+        var receiveMedia: (([EditorMediaInput]) -> Void)? { model.onMedia }
 
         init(_ model: NativeJournalEditor) {
             self.model = model
@@ -337,6 +350,7 @@ extension NativeJournalEditor: NSViewRepresentable {
         context.coordinator.attach(to: view)
         view.isRichText = false
         view.importsGraphics = false
+        view.updateDragTypeRegistration()
         view.allowsUndo = true
         view.drawsBackground = false
         view.textContainerInset = .zero
@@ -374,6 +388,51 @@ final class JournalTextView: NSTextView {
     var hasComposition: Bool { unmarking || hasMarkedText() }
     var contents: String { string }
     var hasFocus: Bool { window?.firstResponder === self }
+
+    // Register with NSTextView so both Finder drops and the system Paste menu
+    // reach the same path. Only screenshots/bitmap copies need in-memory bytes.
+    private static let imageTypes: [UTType] = [.png, .jpeg, .heic, .heif, .gif, .webP, .tiff]
+    private var mediaTypes: [NSPasteboard.PasteboardType] {
+        guard bridge?.receiveMedia != nil else { return [] }
+        return [.fileURL] + Self.imageTypes.map { .init($0.identifier) }
+    }
+
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        mediaTypes + super.readablePasteboardTypes
+    }
+
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        mediaTypes + super.acceptableDragTypes
+    }
+
+    override func dragOperation(for dragInfo: NSDraggingInfo, type: NSPasteboard.PasteboardType) -> NSDragOperation {
+        guard mediaTypes.contains(type) else { return super.dragOperation(for: dragInfo, type: type) }
+        return isEditable && !hasComposition ? .copy : []
+    }
+
+    override func readSelection(from board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        guard let receive = bridge?.receiveMedia, mediaTypes.contains(type) else {
+            return super.readSelection(from: board, type: type)
+        }
+        guard isEditable, !hasComposition else { return false }
+        let files = board.readObjects(forClasses: [NSURL.self], options: [
+            .urlReadingFileURLsOnly: true,
+            .urlReadingContentsConformToTypes: [UTType.image.identifier, UTType.movie.identifier, UTType.video.identifier]
+        ]) as? [URL] ?? []
+        if !files.isEmpty {
+            receive(files.map(EditorMediaInput.file))
+            return true
+        }
+        let images = (board.pasteboardItems ?? []).compactMap { item -> EditorMediaInput? in
+            guard !item.types.contains(.fileURL),
+                  let format = Self.imageTypes.first(where: { item.types.contains(.init($0.identifier)) }),
+                  let data = item.data(forType: .init(format.identifier)) else { return nil }
+            return .image(data, format)
+        }
+        guard !images.isEmpty else { return super.readSelection(from: board, type: type) }
+        receive(images)
+        return true
+    }
 
     func load(_ value: String) {
         highlight(nil)
@@ -586,6 +645,35 @@ final class JournalTextView: UITextView {
     var hasComposition: Bool { updatingMark || markedTextRange != nil || !dictationPlaceholders.isEmpty }
     var contents: String { text ?? "" }
     var hasFocus: Bool { isFirstResponder }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), bridge?.receiveMedia != nil, isEditable, !hasComposition {
+            let types: [UTType] = [.image, .movie, .video, .quickTimeMovie, .mpeg4Movie]
+            if UIPasteboard.general.hasImages || UIPasteboard.general.contains(pasteboardTypes: types.map(\.identifier)) {
+                return true
+            }
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        // Read providers only in response to the user's explicit Paste action.
+        if bridge?.receiveMedia != nil, receiveMedia(from: UIPasteboard.general.itemProviders) { return }
+        super.paste(sender)
+    }
+
+    func receiveMedia(from providers: [NSItemProvider]) -> Bool {
+        guard let receive = bridge?.receiveMedia else { return false }
+        let media = providers.compactMap { provider -> EditorMediaInput? in
+            let types = provider.registeredContentTypes
+            guard let type = types.first(where: { $0.conforms(to: .movie) || $0.conforms(to: .video) })
+                    ?? types.first(where: { $0.conforms(to: .image) }) else { return nil }
+            return .provider(provider, type)
+        }
+        guard !media.isEmpty else { return false }
+        if isEditable && !hasComposition { receive(media) }
+        return true
+    }
 
     func applyJournalAppearance(_ environment: EnvironmentValues) {
         let style: UIUserInterfaceStyle = environment.colorScheme == .dark ? .dark : .light

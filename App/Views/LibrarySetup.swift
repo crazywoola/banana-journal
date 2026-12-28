@@ -25,6 +25,7 @@ struct LibrarySetup: View {
                     .multilineTextAlignment(.center).foregroundStyle(Color.quiet).lineSpacing(4)
                 VStack(spacing: 10) {
                     folder("Journals", "每日 Markdown", JournalIcon.file)
+                    folder("Media", "图片与视频原件", JournalIcon.mediaFolder)
                     folder("Database", "SQLite 数据库", JournalIcon.database)
                     folder("Backups", "最近 3 个旧版本", JournalIcon.history)
                 }.padding(17).background(Color.panel, in: RoundedRectangle(cornerRadius: 15))
@@ -72,7 +73,7 @@ struct CloudFolderPicker: View {
     var body: some View {
         VStack(spacing: JournalStyle.Space.medium) {
             Text(book.entries.isEmpty ? "文件为明文，密钥与草稿只保存在本机。" :
-                "连接后，当前库的 \(book.entries.count) 条记录（含回收站）会以明文备份到 iCloud。")
+                "连接后，当前库的 \(book.entries.count) 条记录（含回收站）和媒体原件会以明文备份到 iCloud。")
                 .font(.caption).foregroundStyle(Color.quiet).multilineTextAlignment(.center)
             if let issue { Text(issue).font(.callout).foregroundStyle(.orange) }
             Button { creating = true; picking = true } label: {

@@ -57,6 +57,7 @@ with tempfile.TemporaryDirectory() as directory:
     scan(False, "--all")
 
     for filename in [".env.local", "OpenAI.xcconfig", "OPENAI_API_KEY.txt", "Journal.sqlite-wal",
+                     "DraftMedia.json", "Media/synthetic.jpg", "library/Media/synthetic.mov", "BananaJournal-export.zip",
                      "Config/Signing.local.xcconfig", ".WorkspaceReset/Draft.json", "WorkspaceDetached",
                      "DeepSeek.xcconfig", "DEEPSEEK_API_KEY.txt", "sparkle-private.txt",
                      "ExportOptions.plist", "dist/release.dmg", "AuthKey_example.p8"]:

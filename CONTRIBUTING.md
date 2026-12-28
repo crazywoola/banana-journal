@@ -11,6 +11,7 @@ swift test
 python3 Scripts/test-secrets.py
 Scripts/test-editor.sh
 Scripts/test-workspace.sh
+Scripts/test-media.sh
 xcodebuild -quiet -project BananaJournal.xcodeproj -scheme BananaJournalMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
 xcodebuild -quiet -project BananaJournal.xcodeproj -scheme BananaJournalIOS -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
@@ -32,7 +33,7 @@ xcodebuild test -project BananaJournal.xcodeproj -scheme BananaJournalIOS \
 
 日记在 [JournalMarkdownStore](Sources/JournalCore/JournalMarkdownStore.swift) 写入每日 Markdown 及私有元数据。[JournalDatabase](Sources/JournalCore/JournalDatabase.swift) 将它们写入本机 SQLite，随时可以重建。增加需要跨设备保留的字段时，同步更新记录模型、元数据读写、数据库绑定、同步合并和快照往返测试。只写入搜索缓存的字段会在重建时丢失。
 
-当前 SQLite 使用 application_id 0x424A4E4C 和 user_version 1。entries.id 是记录 UUID，日期按写作时的日历日保存。时间列使用自 2001-01-01 UTC 起的秒数。topics 将记录 ID 与主题关联。导入时读取记录并从正文重新提取主题，未知版本拒绝导入。修改表结构时保留旧版本的读取路径，先在内存中转换和验证，避免原地修改来源文件。更新分词规则时要重建本机索引。
+SQLite 使用 application_id 0x424A4E4C。纯文字快照为 user_version 1，有附件的快照为版本 2。media 表只保存记录到文件名的引用，原件始终在 Media 目录。entries.id 是记录 UUID，日期按写作时的日历日保存。时间列使用自 2001-01-01 UTC 起的秒数。topics 将记录 ID 与主题关联。导入时读取记录并从正文重新提取主题，未知版本拒绝导入。修改表结构时保留旧版本的读取路径，先在内存中转换和验证，避免原地修改来源文件。更新分词规则时要重建本机索引。
 
 跨设备兼容性测试见[数据库往返](Tests/JournalCoreTests/JournalDatabaseTests.swift)、[导入冲突与重建](Tests/JournalCoreTests/JournalTransferTests.swift)和[文件夹同步](Tests/JournalCoreTests/FolderSyncTests.swift)。
 

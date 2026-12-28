@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Run inside an already booted simulator. Drive UIKit's text-input callbacks
 // without opening a window, recording audio, or changing keyboard settings.
@@ -141,6 +142,21 @@ func runTests() {
     view.insertText("。")
     command("\r")
     check(submissions == 1 && draft == "今天语音记录。", "Resume typing and submit after dictation")
+
+    var received = [EditorMediaInput]()
+    editor.onMedia = { received.append(contentsOf: $0) }
+    update()
+    let photo = NSItemProvider(item: NSData(), typeIdentifier: UTType.png.identifier)
+    let video = NSItemProvider(item: NSData(), typeIdentifier: UTType.mpeg4Movie.identifier)
+    let text = NSItemProvider(object: "测试" as NSString)
+    let selection = view.selectedRange
+    check(!view.receiveMedia(from: [text]), "Leave text paste to UIKit")
+    check(view.receiveMedia(from: [photo, video]) && received.count == 2, "Recognize photo and video providers")
+    check(view.selectedRange == selection && view.contents == draft && draft == "今天语音记录。",
+          "Keep caret and text when pasting media")
+    mark("pin")
+    check(view.receiveMedia(from: [photo]) && received.count == 2 && composing && draft == "今天语音记录。",
+          "Do not paste media into an IME candidate")
     print("iOS native editor: \(passed) checks passed")
 }
 

@@ -164,6 +164,8 @@ enum JournalIcon {
     static let format = "textformat"
     static let edit = "pencil"
     static let preview = "eye"
+    static let shareCard = "square.and.arrow.up"
+    static let mediaFolder = "photo.on.rectangle"
     static let keyboard = "keyboard.chevron.compact.down"
     static let more = "ellipsis"
     static let idea = "lightbulb"

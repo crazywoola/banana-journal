@@ -79,6 +79,7 @@ JournalIndex.json*
 JournalUndo.json*
 [Jj]ournal-????????-????-????-????-????????????.json*
 [Dd]raft.json*
+[Dd]raftMedia.json*
 QuickDraft.json*
 BananaJournal*.json*
 BananaJournal*.md
@@ -93,6 +94,8 @@ BananaJournal*/
 [Bb]ackups/
 [Ee]xports/
 [Jj]ournals/
+[Mm]edia/
+*.bjarchive
 [Ll]ogseq/
 [Pp]ages/
 [0-9][0-9][0-9][0-9][._-][0-9]*[._-][0-9]*.md

@@ -36,7 +36,7 @@ struct OrganizePanel: View {
             JournalSheetHeader(title: "整理这条记录") { dismiss() }.padding(20)
             ScrollView {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
-                    Text(verbatim: String(entry.text.prefix(180)))
+                    Text(verbatim: entry.text.isEmpty ? entry.mediaSummary : String(entry.text.prefix(180)))
                         .lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
                         .padding(15).background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
                     Button { showingInsights = true } label: {
@@ -50,6 +50,7 @@ struct OrganizePanel: View {
                         .padding(13).foregroundStyle(Color.leaf)
                         .background(Color.selection, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
                     }.buttonStyle(.plain).accessibilityLabel("关联洞察")
+                        .disabled(entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if let ideas {
                         Text(ideas.tip).foregroundStyle(Color.leaf).lineSpacing(4)
                         if !ideas.tags.isEmpty {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Run with Scripts/test-editor.sh. Direct AppKit calls in an unshown window
 // exercise the real text view without sending events to other applications.
@@ -300,6 +301,40 @@ func runTests() {
         eventNumber: 2, clickCount: 1, pressure: 1)!
     view.mouseDown(with: openReference)
     check(openedReference == target && view.selectedRange() == previousSelection, "Command-click preserves the draft")
+
+    // Exercise the native Paste entry point on an isolated, disposable board.
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let png = Data([0x89, 0x50, 0x4e, 0x47])
+    var received = [EditorMediaInput]()
+    editor.onMedia = { received.append(contentsOf: $0) }
+    update()
+    check(view.acceptableDragTypes.contains(.fileURL), "Register Finder drops")
+    check(board.setData(png, forType: .png) && view.readSelection(from: board), "Accept pasted screenshot")
+    if case let .image(bytes, type) = received.first {
+        check(type == .png && bytes == png, "Pass original clipboard bytes")
+    } else { check(false, "Expected a clipboard image") }
+    check(view.selectedRange() == previousSelection && draft == reference && view.string == reference,
+          "Media paste preserves the draft and selection")
+    mark("pin")
+    _ = view.readSelection(from: board, type: .png)
+    check(received.count == 1 && composing && draft == reference, "Do not paste media into an IME candidate")
+    mark("")
+    settle()
+    let paths = ["png", "mov"].map { URL.temporaryDirectory.appending(path: UUID().uuidString + "." + $0) }
+    let items = paths.map { url in
+        let item = NSPasteboardItem()
+        item.setString(url.absoluteString, forType: .fileURL)
+        return item
+    }
+    board.clearContents()
+    received.removeAll()
+    check(board.writeObjects(items) && view.readSelection(from: board), "Accept pasted Finder files")
+    let sources = received.compactMap { item -> URL? in
+        if case let .file(url) = item { return url }
+        return nil
+    }
+    check(sources == paths && draft == reference, "Keep image and movie URLs in order and out of the text")
 
     focused = false
     update()

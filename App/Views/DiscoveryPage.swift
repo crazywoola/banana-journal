@@ -115,7 +115,7 @@ struct DiscoveryPage: View {
                                 Text(entry.day).font(.system(size: 13, weight: .medium, design: .rounded))
                                 Image(systemName: JournalIcon.forward).font(.system(size: 9, weight: .semibold))
                             }.foregroundStyle(Color.quiet)
-                            Text(verbatim: String(entry.text.prefix(180)))
+                            Text(verbatim: entry.text.isEmpty ? entry.mediaSummary : String(entry.text.prefix(180)))
                                 .font(.system(size: 15)).lineSpacing(4)
                                 .multilineTextAlignment(.leading).lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -163,10 +163,14 @@ struct DiscoveryPage: View {
             JournalSheetHeader(title: entry.day) { reading = nil }.padding(20)
             Divider()
             ScrollView {
-                Text(verbatim: entry.text)
-                    .font(.system(size: 16)).lineSpacing(5)
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20).journalScrollContent()
+                VStack(alignment: .leading, spacing: 12) {
+                    if !entry.text.isEmpty {
+                        Text(verbatim: entry.text)
+                            .font(.system(size: 16)).lineSpacing(5)
+                            .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if !entry.media.isEmpty { JournalMediaView(media: entry.media) }
+                }.padding(20).journalScrollContent()
             }
         }
         .sheetSize(520, 520)

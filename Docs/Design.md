@@ -2,6 +2,14 @@
 
 从 [DesignTokens.swift](../App/Design/DesignTokens.swift) 调整全局样式，Mac、iPhone 和菜单栏快捷记录共用这一份定义。原生编辑器也直接读取这些颜色。插画和应用图标的源文件见[视觉资产](Artwork.md)。
 
+## 图片、视频与卡片
+
+每个场景各选取了 20 件 Dribbble 作品，逐项记录适用的细节和取舍。
+
+- [在编辑器添加附件](EditingInspiration.md)时沿用原生输入区，缩略图独占一行。移除按钮留在缩略图上，避免挡住光标和输入法候选词。
+- [在时间线回看](PreviewInspiration.md)时，照片与视频按添加顺序排列。视频先显示静帧和时长，点开才播放。相邻的文字记录保持原有间距。
+- [把记录做成卡片](CardInspiration.md)时，山岚沿用首页的手绘风景，杏笺适合短句，夜读用深青底衬出浅色文字。可在[官网切换三种纸张](https://banana-journal.pages.dev/#cards)。
+
 ## 颜色与排版
 
 | 需要调整的部分 | 对应定义 | 用法 |
