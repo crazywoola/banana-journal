@@ -241,6 +241,9 @@ final class JournalUITests: XCTestCase {
         app.buttons["设置与导入"].tap()
         app.buttons["关联洞察"].tap()
         XCTAssertTrue(app.buttons["移除密钥"].waitForExistence(timeout: 5))
+        let ownAI = app.staticTexts["insight.own-ai"]
+        XCTAssertTrue(ownAI.waitForExistence(timeout: 4))
+        XCTAssertTrue(ownAI.label.contains("Journals") && ownAI.label.contains("Markdown"))
         XCTAssertTrue(models.label.contains("deepseek-v4-pro"))
         app.buttons["OpenAI"].tap()
         XCTAssertFalse(app.buttons["移除密钥"].exists)

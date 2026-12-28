@@ -60,6 +60,8 @@ Save your drafts, then export the library ZIP (导出整库 ZIP) from Journal an
 
 Discover finds related entries locally. For optional AI insights, supply an OpenAI or DeepSeek key. Each key stays in the local Keychain. Only after you review and confirm does the app send the dates and text of your selected entries to that provider. API charges may apply.
 
+You can write without setting up AI. Prefer your own AI tool? If it supports local folders, point it at `Journals/` to read your Markdown files directly. Check what the tool uploads, or copy just the entries you want to share into a separate folder.
+
 The [user guide in Chinese](Docs/Guide.md) covers share cards, restoring previous versions and resetting a workspace.
 
 <details>

@@ -69,8 +69,10 @@ site = root / "Site"
 homepage = (site / "index.html").read_text()
 assert re.findall(r'<link rel="canonical" href="([^"]+)"', homepage) == [public_site]
 assert f'<meta property="og:url" content="{public_site}">' in homepage
-for anchor in ["updates", "video", "cards"]:
+for anchor in ["updates", "video", "cards", "own-ai"]:
     assert homepage.count(f'id="{anchor}"') == 1
+assert 'href="#own-ai"' in homepage and 'id="own-ai"' in homepage
+assert "Journals" in homepage.split('id="own-ai"')[1].split("</details>")[0]
 papers = re.findall(r'data-paper="([a-z]+)"', homepage)
 assert papers == ["hills", "apricot", "ink"]
 for paper in papers:

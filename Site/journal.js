@@ -144,7 +144,7 @@ function localize() {
     node.setAttribute('aria-label', t(node.dataset.original, node.dataset.label))
     if (node.tagName === 'BUTTON') node.title = node.getAttribute('aria-label')
   }
-  for (const link of document.querySelectorAll('.guide')) {
+  for (const link of document.querySelectorAll('.guide:not([href^="#"])')) {
     link.href = 'https://github.com/crazywoola/banana-journal/blob/main/' + t('README.md', 'README.en.md')
   }
   byId('language').href = t('?lang=en', '?lang=zh') + location.hash
@@ -262,9 +262,12 @@ byId('export').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 function openGuide() {
-  if (location.hash === '#iphone') byId('iphone').open = true
+  const section = location.hash.slice(1)
+  if (section === 'iphone' || section === 'own-ai') byId(section).open = true
 }
 window.addEventListener('hashchange', openGuide)
-document.querySelector('a[href="#iphone"]').addEventListener('click', () => { byId('iphone').open = true })
+for (const section of ['iphone', 'own-ai']) {
+  document.querySelector('a[href="#' + section + '"]').addEventListener('click', () => { byId(section).open = true })
+}
 openGuide()
 localize()

@@ -53,7 +53,7 @@
             <path d="M4 22q116-29 271-12C209 1 77 1 4 22ZM12 25Q132 4 265 13M60 22Q185 8 249 15" fill="#f3ca60" stroke="#f3ca60" stroke-width="4" stroke-linecap="round"/>
           </svg>
         </h1>
-        <p data-en="Keep notes, photos and videos together on Mac and iPhone. Each day gets a Markdown file of its own.">在 Mac 和 iPhone 上随手记下想法，添一张照片或一段视频。每天一份 Markdown，留在自己手里。</p>
+        <p data-en="Write it down while it’s fresh. No sign-up, no need to organize first. On Mac and iPhone, each day gets its own Markdown file.">想到就记，一句话也好。无需注册，不用先想好归哪一类。在 Mac 和 iPhone 上，每天的记录都会存成一份 Markdown 文件。</p>
         <div class="actions">
           <a class="download" href="https://github.com/crazywoola/banana-journal/releases/download/v1.6.0/BananaJournal-1.6.0-universal.dmg">
             <svg aria-hidden="true"><use href="#apple"/></svg><span data-en="Download for Mac">下载 Mac 版</span>
@@ -207,8 +207,9 @@
             <path fill="#f5dac7" d="M17 41Q24 12 57 13Q97 13 93 55Q85 78 65 79T28 70Q13 63 17 41Z"/>
             <path d="M28 18q22 0 32 9l23-3 1 47-28 4-28-9ZM58 30l-2 44M11 25l3 44 42 8m29-8 12-3-1-36M32 31l19 6M32 42l17 5m14-2 14-2m-14 9 13-2M69 5q2 11 12 12-12 1-13 12 0-11-10-13Q68 15 69 5Z"/>
           </svg>
-          <h3 data-en="Come back to it">换个角度回头看</h3>
-          <p data-en="Rediscover related notes on your device. For an optional second perspective, choose OpenAI or DeepSeek, pick a model, and review what to send.">在本机重读相关日记。想听听新的角度，可以选择 OpenAI 或 DeepSeek 的模型，逐条确认要发送的内容。</p>
+          <h3 data-en="Write first. AI is optional.">先写下来，AI 随你选</h3>
+          <p data-en="Use built-in Insights to spot patterns across entries. Prefer your own AI tool? If it supports local folders, point it at Journals to read your Markdown files directly.">用「关联洞察」看看哪些想法反复出现在日记里。更喜欢自己的 AI 工具？只要它支持本地文件夹，就可以打开 Journals，直接读取 Markdown 日记。</p>
+          <a class="guide" href="#own-ai"><span data-en="Find your Journals folder">找到我的日记文件夹</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
         </article>
       </div>
     </section>
@@ -225,6 +226,12 @@
         <details>
           <summary><span data-en="Where are my entries stored?">日记保存在哪里？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
           <p data-en="Daily Markdown files in Journals link to originals in Media. SQLite stores the text and file references. Connect a private iCloud Drive folder to sync devices and keep database backups. Both the notes and backups are plain files, so choose a folder you don’t share.">正文按天保存在 Journals 目录的 Markdown 文件中。图片和视频原件单独放在 Media 里，SQLite 只记录文件引用和日记内容。还可以选一个私人的 iCloud 云盘目录，跨设备同步并保留数据库备份。日记和备份均为明文，请避免使用共享目录。</p>
+        </details>
+        <details id="own-ai">
+          <summary><span data-en="Can I use my own AI tool?">可以用自己熟悉的 AI 工具吗？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p data-en="Yes. On Mac, go to Settings → Insights and open Journals in Finder. Then select that folder in your AI tool. On iPhone, look in Files → On My iPhone → Banana Journal → Journals. You don’t need to enter an API key in Banana Journal.">可以。在 Mac 的「设置 → 关联洞察」点「在访达中打开 Journals」，然后在你的 AI 工具里选择这个文件夹。iPhone 上可在「文件 → 我的 iPhone → 蕉记 → Journals」找到日记。这样使用无需在蕉记中填写 API 密钥。</p>
+          <p data-en="Folder access can expose every entry. Check what your tool uploads. To share just a few days, copy those files into a separate folder.">授权整个文件夹，工具就可能读到所有日记。请先确认它会上传哪些内容。只想分享几天的记录，可以把对应的文件复制到单独的文件夹。</p>
+          <p data-en="For built-in Insights, choose OpenAI or DeepSeek and review the entries before sending. You can always write, search and explore related entries offline without AI.">使用内置「关联洞察」时，可以选择 OpenAI 或 DeepSeek，核对所选记录后再发送。平时写日记、搜索和发现相关记录都能离线完成，无需 AI。</p>
         </details>
         <details>
           <summary><span data-en="Can I bring my Logseq journals?">能导入 Logseq 的旧日记吗？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>

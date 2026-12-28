@@ -28,6 +28,7 @@ struct KeyPanel: View {
             JournalSheetHeader(title: "关联洞察") { dismiss() }
             ScrollView {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
+                    journalAccess
                     Picker("供应商", selection: Binding(get: { provider }, set: select)) {
                         ForEach(InsightProvider.allCases, id: \.self) { option in
                             Text(option.rawValue).tag(option)
@@ -64,7 +65,7 @@ struct KeyPanel: View {
                     .disabled(request != nil || destination.model.isEmpty)
             }
         }
-        .padding(JournalStyle.Space.large).sheetSize(462, 524)
+        .padding(JournalStyle.Space.large).sheetSize(480, 604)
         .foregroundStyle(Color.ink).tint(Color.leaf)
         .onAppear { select(InsightPreferences.load(in: book.insightDefaults).provider) }
         .onDisappear(perform: clearInput)
@@ -77,6 +78,34 @@ struct KeyPanel: View {
         } message: {
             Text("保留日记和其他供应商的配置。要撤销密钥，请前往 \(provider.rawValue) 账户。")
         }
+    }
+
+    private var journalAccess: some View {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+            Text("先写下来，AI 随你选。")
+                .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text("写日记无需设置 AI。想找出几篇日记之间的联系，可以用下方的服务，也可以在支持本地文件夹的 AI 工具中打开 Journals，直接读取 Markdown。")
+                .accessibilityIdentifier("insight.own-ai")
+            Text("授权前请确认上传范围。只想分享几篇时，建议单独复制。")
+            #if os(macOS)
+            Button {
+                failure = book.revealJournalFolder()
+            } label: {
+                Label("在访达中打开 Journals", systemImage: JournalIcon.folder)
+            }
+            .buttonStyle(.plain).foregroundStyle(Color.leaf)
+            .accessibilityIdentifier("insight.reveal-journals")
+            #else
+            Label("文件 → 我的 iPhone 或 iPad → 蕉记 → Journals", systemImage: JournalIcon.folder)
+                .foregroundStyle(Color.leaf)
+            #endif
+        }
+        .font(JournalStyle.TypeStyle.caption)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(JournalStyle.Space.medium)
+        .background(Color.selection, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
     }
 
     private var credential: some View {

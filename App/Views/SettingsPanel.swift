@@ -108,6 +108,18 @@ private struct ImportReview: Sendable {
     }
 }
 
+#if os(macOS)
+extension Notebook {
+    /// Reveal the daily Markdown files without granting another app access.
+    func revealJournalFolder() -> String? {
+        do {
+            try FileManager.default.createDirectory(at: journalFolder, withIntermediateDirectories: true)
+            return NSWorkspace.shared.open(journalFolder) ? nil : "无法打开日记文件夹。"
+        } catch { return error.localizedDescription }
+    }
+}
+#endif
+
 struct SettingsPanel: View {
     let importNow: Bool
     @Environment(Notebook.self) private var book
@@ -197,10 +209,7 @@ struct SettingsPanel: View {
                             section {
                                 #if os(macOS)
                                 action("在访达中打开日记", JournalIcon.folder) {
-                                    do {
-                                        try FileManager.default.createDirectory(at: book.journalFolder, withIntermediateDirectories: true)
-                                        if !NSWorkspace.shared.open(book.journalFolder) { errorText = "无法打开日记文件夹。" }
-                                    } catch { errorText = error.localizedDescription }
+                                    errorText = book.revealJournalFolder()
                                 }
                                 Divider()
                                 #else
@@ -469,7 +478,8 @@ struct SettingsPanel: View {
     private func checkKey() {
         let provider = InsightPreferences.load(in: book.insightDefaults).provider
         let active = try? InsightKey.isConfigured(provider)
-        providerStatus = provider.rawValue + (active == true ? " · 已配置" : active == false ? "" : " · 需解锁")
+        providerStatus = active == false ? "可选 · 也能用自己的 AI" :
+            provider.rawValue + (active == true ? " · 已配置" : " · 需解锁")
         // Keep removal available even if the keychain is temporarily locked.
         hasKey = InsightProvider.allCases.contains { (try? InsightKey.isConfigured($0)) != false }
     }
