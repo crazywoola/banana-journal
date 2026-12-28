@@ -5,7 +5,7 @@
 
 **Banana Journal (蕉记) is an open-source Markdown journal for Mac and iPhone.** Jot down a thought and the app saves it in a daily file on your device. Write and search offline without an account. Import existing Logseq journals and optionally sync through iCloud Drive.
 
-**[Download for Mac](https://github.com/crazywoola/banana-journal/releases/download/v1.6.1/BananaJournal-1.6.1-universal.dmg)** · [Try it online](https://banana.verismo.work/?lang=en) · [Watch the 63-second demo](https://banana.verismo.work/?lang=en#video)
+**[Download for Mac](https://github.com/crazywoola/banana-journal/releases/download/v1.6.2/BananaJournal-1.6.2-universal.dmg)** · [Try it online](https://banana.verismo.work/?lang=en) · [Watch the 63-second demo](https://banana.verismo.work/?lang=en#video)
 
 ## Start with one entry
 
@@ -14,6 +14,8 @@
 Tap Record (记录) or press **⌘ Return** to save. Return inserts a new line. Tap the pencil to edit in place, or press **⇧⌘F** to write in focus mode. You can also capture a mood with a photo or video.
 
 When the egret returns, choose Reference Entry (引用日记) and search for “binoculars” to link your new observation to the original. A backlink takes you from that first thought to the follow-up. Tap `#walks` to revisit past walks or open the graph to see which topics appeared alongside `[[Birding]]`.
+
+To add a task, write `- [ ] Send the weekly report` in an entry. In Tasks (待办事项), pick today, tomorrow or a week from today, or choose a date on the calendar and turn on Set Time (指定时间). You can also append `SCHEDULED: 2026-12-31 09:30` to the line. Check it off when you’re done.
 
 ## Installation and updates
 
@@ -24,12 +26,12 @@ The app interface is currently in Simplified Chinese on both platforms.
 | Mac · macOS 14 or later | Open the universal DMG and drag 蕉记 into Applications. Supports Apple silicon and Intel. From 1.4 onward, choose 蕉记 → 检查更新… to check for updates. |
 | iPhone · iOS 17 or later | Build from source with Xcode on a Mac. |
 
-**[1.6.1 release notes and checksum](https://github.com/crazywoola/banana-journal/releases/tag/v1.6.1)**
+**[1.6.2 release notes and checksum](https://github.com/crazywoola/banana-journal/releases/tag/v1.6.2)**
 
-- Write `- [ ] Send the weekly report` in a journal entry. Schedule it or check it off in Tasks (待办事项). You can also append `SCHEDULED: 2026-12-31 09:30` to the line.
-- Pick today, tomorrow or a week from today, or choose another date on the monthly calendar. Turn on Set Time (指定时间) to add a specific time.
-- On Mac, only the button under the pointer lights up as you move across a toolbar. Selected topics stay highlighted.
-- The Frequent Topics heading and calendar button stay visible in smaller Mac windows. The star button in Discover is easier to tap.
+- Weekly Review (一周回顾) on Mac fits four topics without scrolling. On smaller iPhones, the button to start a weekly entry stays in view as you scroll.
+- Tap anywhere in a day’s column on the weekly chart, even above the bar, to open that day’s entries.
+- To connect an iPhone to an existing library, go to Browse → iCloud Drive → 蕉记 and tap Open in the upper right. The app also recognizes the library’s parent folder. Skip `Journals/`.
+- Scrollbars stay clear of the text when you add entries to Insights, set an API key or follow references. The buttons at the bottom have more space around them.
 
 ## Frequently asked questions
 
@@ -45,8 +47,10 @@ In Settings, choose Import Logseq Journals (导入 Logseq 日记), select your g
 
 ### How do I sync my Mac and iPhone?
 
-1. On your first device, choose Create Library in iCloud (在 iCloud 创建日记库) and pick a private iCloud Drive folder. The app creates or reuses a subfolder named 蕉记 inside it.
-2. On your second device, choose Connect Existing Folder (连接已有文件夹) and select that 蕉记 subfolder directly.
+1. To set up a library, choose Create Library in iCloud (在 iCloud 创建日记库) and pick a private iCloud Drive folder. The app creates or reuses a subfolder named 蕉记 inside it.
+2. On the other device, choose Connect Existing Folder (连接已有文件夹) and select the same 蕉记 folder. On iPhone, go to **Browse → iCloud Drive → 蕉记** and tap Open in the upper right. If you created the library inside another folder, open that folder first.
+
+You can also select the folder that directly contains 蕉记. The app will find the library inside. Avoid selecting `Journals/`, which holds only the Markdown files.
 
 Devices merge entries using SQLite snapshots in `Database/`. The Markdown copies in iCloud are one-way backups. Make edits in your local files. `Backups/` keeps up to three previous snapshots per device.
 
