@@ -24,14 +24,18 @@ func runTests() {
         onSubmit: { submissions += 1 }
     )
     let coordinator = editor.makeCoordinator()
-    let scroll = JournalTextView.scrollableTextView()
+    let scroll = editor.makeScrollView(coordinator: coordinator)
+    scroll.scrollerStyle = .legacy
     let view = scroll.documentView as! JournalTextView
-    coordinator.attach(to: view)
-    view.isRichText = false
-    view.allowsUndo = true
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 130),
                           styleMask: .titled, backing: .buffered, defer: true)
-    window.contentView = scroll
+    final class Feed: NSView { override var isFlipped: Bool { true } }
+    let feed = NSScrollView()
+    window.contentView = feed
+    let page = Feed(frame: NSRect(x: 0, y: 0, width: 400, height: 800))
+    feed.documentView = page
+    scroll.frame = NSRect(x: 0, y: 0, width: 400, height: 130)
+    page.addSubview(scroll)
 
     var passed = 0
     func check(_ ok: Bool, _ message: String, line: Int = #line) {
@@ -335,6 +339,38 @@ func runTests() {
         return nil
     }
     check(sources == paths && draft == reference, "Keep image and movie URLs in order and out of the text")
+
+    // Send a wheel event directly to this view without posting to the system.
+    func wheel() {
+        let event = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                            wheel1: -3, wheel2: 0, wheel3: 0)!
+        view.scrollWheel(with: NSEvent(cgEvent: event)!)
+        settle()
+    }
+    draft = String(repeating: "长文 🍌\n", count: 45)
+    update()
+    settle()
+    check(!scroll.hasVerticalScroller && !scroll.hasHorizontalScroller &&
+          scroll.contentSize.width == scroll.bounds.width, "No legacy scroller or reserved gutter")
+    let end = NSRange(location: draft.utf16.count, length: 0)
+    view.setSelectedRange(end)
+    view.scrollRangeToVisible(NSRange(location: 0, length: 0))
+    settle()
+    let top = scroll.contentView.bounds.minY
+    wheel()
+    check(scroll.contentView.bounds.minY > top && feed.contentView.bounds.minY == 0,
+          "Long drafts keep native wheel scrolling")
+    let afterWheel = scroll.contentView.bounds.minY
+    view.scrollRangeToVisible(end)
+    settle()
+    check(scroll.contentView.bounds.minY > afterWheel && view.hasFocus && view.selectedRange() == end,
+          "Reveal the end of a long draft without changing focus or selection")
+    draft = "短句"
+    update()
+    settle()
+    wheel()
+    check(feed.contentView.bounds.minY > 0 && scroll.contentView.bounds.minY == 0,
+          "Short drafts pass the wheel to the feed")
 
     focused = false
     update()

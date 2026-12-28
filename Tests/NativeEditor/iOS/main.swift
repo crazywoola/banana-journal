@@ -17,8 +17,8 @@ func runTests() {
         onSubmit: { submissions += 1 }
     )
     let coordinator = editor.makeCoordinator()
-    let view = JournalTextView()
-    coordinator.attach(to: view)
+    let view = editor.makeTextView(coordinator: coordinator)
+    view.frame = CGRect(x: 0, y: 0, width: 320, height: 100)
 
     var passed = 0
     func check(_ ok: Bool, _ message: String, line: Int = #line) {
@@ -56,6 +56,19 @@ func runTests() {
         _ = view.perform(shortcut.action, with: shortcut)
     }
 
+    check(view.isScrollEnabled && !view.showsVerticalScrollIndicator && !view.showsHorizontalScrollIndicator,
+          "Scroll long drafts without editor indicators")
+    check(!view.alwaysBounceVertical && view.keyboardDismissMode == .interactive,
+          "Short drafts avoid vertical bounce and retain interactive keyboard dismissal")
+    let initial = draft
+    draft = String(repeating: "长文 🍌\n", count: 45)
+    update()
+    view.layoutIfNeeded()
+    let end = caret(draft.utf16.count)
+    view.setContentOffset(CGPoint(x: 0, y: 80), animated: false)
+    check(view.contentSize.height > view.bounds.height && view.contentOffset.y > 0 && view.selectedRange == end,
+          "Overflowing text scrolls without losing the caret")
+    draft = initial
     checkPalette(.light)
     view.selectedRange = caret(3)
     mark("h")

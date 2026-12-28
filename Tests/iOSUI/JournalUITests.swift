@@ -22,6 +22,11 @@ final class JournalUITests: XCTestCase {
         let inline = app.textViews.firstMatch
         XCTAssertTrue(inline.waitForExistence(timeout: 4))
         inline.typeText(" [[Garden]] #daily")
+        let dismissKeyboard = app.buttons["收起键盘"]
+        XCTAssertTrue(dismissKeyboard.waitForExistence(timeout: 4))
+        dismissKeyboard.tap()
+        XCTAssertTrue(app.buttons["save-edit"].exists)
+        XCTAssertTrue((inline.value as? String)?.contains("Garden") == true)
         // Leave an edit uncommitted to check that it reopens with its original ID.
         app.buttons["预览 Markdown"].tap()
         app.buttons["继续编辑"].tap()

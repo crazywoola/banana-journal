@@ -172,32 +172,49 @@ struct JournalMediaView: View {
     var onRemove: ((Int) -> Void)?
     @State private var preview: Selection?
 
-    private struct Selection: Identifiable {
+    struct Selection: Identifiable {
         let id: Int
+        let remaining: Int
+        let playVideo: Bool
+
+        init(_ index: Int, in media: [JournalMedia], editing: Bool) {
+            id = index
+            remaining = !editing && index == 3 ? media.count - 4 : 0
+            // Only a direct tap on a play tile starts playback. The +N tile
+            // opens the gallery, and editing a draft must stay silent.
+            playVideo = !editing && media[index].isVideo && remaining == 0
+        }
     }
 
     var body: some View {
         if !media.isEmpty {
             Group {
                 if let onRemove {
-                    ScrollView(.horizontal) {
-                        LazyHStack(spacing: JournalStyle.Space.small) {
-                            ForEach(media.indices, id: \.self) { index in
-                                tile(index, pixels: 240)
-                                    .frame(width: 88, height: 80)
-                                    .overlay(alignment: .topTrailing) { remove(index, using: onRemove) }
+                    ScrollViewReader { reader in
+                        ScrollView(.horizontal) {
+                            LazyHStack(spacing: JournalStyle.Space.small) {
+                                ForEach(media.indices, id: \.self) { index in
+                                    tile(index, pixels: 240)
+                                        .frame(width: 88, height: 80)
+                                        .overlay(alignment: .topTrailing) { remove(index, using: onRemove) }
+                                }
                             }
                         }
+                        .scrollIndicators(.never)
+                        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                        .onChange(of: media.count) { before, after in
+                            if after > before { reader.scrollTo(after - 1, anchor: .trailing) }
+                        }
                     }
-                    .scrollIndicators(.hidden).frame(height: 80)
+                    .frame(height: 80)
                 } else {
                     mosaic
                 }
             }
             #if os(iOS)
-            .fullScreenCover(item: $preview) { MediaViewer(media: media, start: $0.id) }
+            .fullScreenCover(item: $preview) { MediaViewer(media: media, start: $0) }
             #else
-            .sheet(item: $preview) { MediaViewer(media: media, start: $0.id) }
+            .sheet(item: $preview) { MediaViewer(media: media, start: $0) }
             #endif
         }
     }
@@ -237,12 +254,16 @@ struct JournalMediaView: View {
 
     private func tile(_ index: Int, pixels: Int) -> some View {
         let item = media[index]
-        let remaining = onRemove == nil && index == 3 ? media.count - 4 : 0
-        let name = item.isVideo ? "视频" : "照片"
-        let label = "预览\(name)，第 \(index + 1) 项，共 \(media.count) 项"
+        let selection = Selection(index, in: media, editing: onRemove != nil)
+        let remaining = selection.remaining
+        let action: String
+        if remaining > 0 { action = "查看更多附件" }
+        else if selection.playVideo { action = "播放视频" }
+        else { action = item.isVideo ? "预览视频" : "预览照片" }
+        let label = "\(action)，第 \(index + 1) 项，共 \(media.count) 项"
         let shape = RoundedRectangle(cornerRadius: JournalStyle.Radius.button, style: .continuous)
         return Button {
-            preview = Selection(id: index)
+            preview = selection
         } label: {
             JournalMediaThumbnail(media: item, maxPixelSize: pixels, showVideoBadge: remaining == 0)
                 .id(item)
@@ -280,11 +301,13 @@ private struct MediaViewer: View {
     @Environment(\.dismiss) private var dismiss
     let media: [JournalMedia]
     @State private var index: Int
+    @State private var playVideo: Bool
     @State private var zoom: CGFloat = 1
 
-    init(media: [JournalMedia], start: Int) {
+    init(media: [JournalMedia], start: JournalMediaView.Selection) {
         self.media = media
-        _index = State(initialValue: start)
+        _index = State(initialValue: start.id)
+        _playVideo = State(initialValue: start.playVideo)
     }
 
     var body: some View {
@@ -324,7 +347,18 @@ private struct MediaViewer: View {
                     VStack(spacing: JournalStyle.Space.medium) {
                         Group {
                             if current.isVideo {
-                                LocalMovie(media: current, folder: book.mediaFolder)
+                                GeometryReader { viewport in
+                                    LocalMovie(media: current, folder: book.mediaFolder, startPlaying: $playVideo)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        #if os(iOS)
+                                        .simultaneousGesture(DragGesture().onEnded { drag in
+                                            if let step = MediaSwipe.step(drag.translation, videoStart: drag.startLocation,
+                                                                          in: viewport.size) {
+                                                select(index + step)
+                                            }
+                                        })
+                                        #endif
+                                }
                             } else {
                                 ZoomablePhoto(media: current, folder: book.mediaFolder, zoom: $zoom) { delta in
                                     select(index + delta)
@@ -370,7 +404,8 @@ private struct MediaViewer: View {
                 }
                 .padding(.horizontal, JournalStyle.Space.medium)
             }
-            .scrollIndicators(.hidden).frame(height: 54)
+            .scrollIndicators(.never).frame(height: 54)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .defaultScrollAnchor(.center)
             .onChange(of: index, initial: true) { reader.scrollTo(index, anchor: .center) }
         }
@@ -391,6 +426,7 @@ private struct MediaViewer: View {
     private func select(_ newIndex: Int) {
         guard media.indices.contains(newIndex), newIndex != index else { return }
         zoom = 1
+        playVideo = false
         index = newIndex
     }
 }
@@ -410,6 +446,7 @@ private struct MissingMedia: View {
 private struct LocalMovie: View {
     let media: JournalMedia
     let folder: URL
+    @Binding var startPlaying: Bool
     @Environment(\.scenePhase) private var phase
     @State private var player: AVPlayer?
     @State private var failed = false
@@ -421,6 +458,11 @@ private struct LocalMovie: View {
             } else if let player, let item = player.currentItem {
                 VideoPlayer(player: player)
                     .accessibilityIdentifier("media.player")
+                    .onAppear {
+                        guard startPlaying else { return }
+                        startPlaying = false
+                        if phase == .active { player.play() }
+                    }
                     .onReceive(item.publisher(for: \.status)) { status in
                         if status == .failed { failed = true; player.pause() }
                     }
@@ -453,6 +495,20 @@ private struct LocalMovie: View {
     }
 }
 
+enum MediaSwipe {
+    static func step(_ translation: CGSize, videoStart: CGPoint? = nil, in size: CGSize = .zero) -> Int? {
+        let dx = translation.width
+        guard abs(dx) > max(48, abs(translation.height) * 1.5) else { return nil }
+        if let start = videoStart {
+            // Reserve the middle and the transport controls for AVKit scrubbing.
+            // Only swipes inward from the two side edges turn a video page.
+            guard start.y > 64, start.y < size.height - 80,
+                  dx > 0 ? start.x <= 32 : start.x >= size.width - 32 else { return nil }
+        }
+        return dx < 0 ? 1 : -1
+    }
+}
+
 private struct ZoomablePhoto: View {
     let media: JournalMedia
     let folder: URL
@@ -478,7 +534,6 @@ private struct ZoomablePhoto: View {
                         .offset(bounded(translation, image: image, size: size, zoom: scale))
                         .contentShape(Rectangle())
                         .gesture(magnify)
-                        .simultaneousGesture(move(image, size: size))
                         .onTapGesture(count: 2) { zoom = zoom == 1 ? 2 : 1 }
                         .accessibilityElement()
                         .accessibilityLabel("照片")
@@ -490,6 +545,9 @@ private struct ZoomablePhoto: View {
             }
             .frame(width: size.width, height: size.height)
             .clipped().contentShape(Rectangle())
+            // Pan in viewport coordinates even when the image is scaled and
+            // offset. A missing or still-loading image must not trap swipes.
+            .simultaneousGesture(move(size: size))
         }
         .task(id: media) {
             let next = await JournalMediaThumbnail.load(media, folder: folder, maxPixelSize: 4096)
@@ -505,15 +563,14 @@ private struct ZoomablePhoto: View {
             .onEnded { zoom = min(5, max(1, zoom * $0.magnification)) }
     }
 
-    private func move(_ image: CGImage, size: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 10)
+    private func move(size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: zoom > 1 ? 2 : 10)
             .updating($drag) { event, amount, _ in amount = event.translation }
             .onEnded { value in
-                let dx = value.translation.width, dy = value.translation.height
                 if zoom <= 1 {
-                    if abs(dx) > max(48, abs(dy) * 1.5) { step(dx < 0 ? 1 : -1) }
-                } else {
-                    pan = bounded(CGSize(width: pan.width + dx, height: pan.height + dy),
+                    if pinch == 1, let delta = MediaSwipe.step(value.translation) { step(delta) }
+                } else if let image {
+                    pan = bounded(CGSize(width: pan.width + value.translation.width, height: pan.height + value.translation.height),
                                   image: image, size: size, zoom: zoom)
                 }
             }

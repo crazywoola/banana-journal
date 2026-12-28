@@ -409,6 +409,9 @@ final class Notebook {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let filtered = entries.filter { entry in
             guard (entry.deletedAt != nil) == (feed == .trash) else { return false }
+            // A search started just before the pencil was tapped can finish
+            // during editing. Keep Save and Cancel reachable until it closes.
+            if entry.id == editing { return true }
             if let moodFilter, moodFilter != entry.mood { return false }
             switch feed {
             case .starred: if !entry.isStarred { return false }

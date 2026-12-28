@@ -50,7 +50,9 @@
 | Mac 日期弹窗 | 30 | 38 | 14 |
 | iPhone | 34 | 44 | 15 |
 
-让系统按可用空间决定日期面板弹出方向。高度不足时允许滚动，当前月份由面板保存，避免从五行翻到六行时跳回本月。Mac 展开侧栏日历后会滚动到日历位置，底部的回收站和设置保持固定。
+日记列表沿用系统滚动条。侧栏、日期面板、原生输入框与预览隐藏内部滚动条，保留滚动和光标跟随。Mac 上短草稿将滚轮交给外层日记列表，长草稿滚动时保持可用行宽。
+
+让系统按可用空间决定日期面板弹出方向。高度不足时先缩减星期标题留白，再允许滚动。日期点击区域保持原尺寸。当前月份由面板保存，避免从五行翻到六行时跳回本月。Mac 展开侧栏日历后会滚动到日历位置，底部的回收站和设置保持固定。
 
 设置页的外观选项用同一套颜色画出缩略图，选中时用勾和描边共同标识。参考 Jordan Hughes 的 [Appearance settings](https://dribbble.com/shots/24366677-Appearance-settings-Untitled-UI) 和 Keitoto 的 [Workedin](https://dribbble.com/shots/22132381-Workedin-Job-Board-Mobile-App-Application-Form) 的选择器与表单布局。图形使用 SwiftUI 原生绘制。
 

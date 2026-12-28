@@ -341,13 +341,20 @@ struct EditorLink: Equatable {
 
 extension NativeJournalEditor: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
+        makeScrollView(coordinator: context.coordinator)
+    }
+
+    func makeScrollView(coordinator: Coordinator) -> NSScrollView {
         // AppKit configures the text container to wrap and track the scroll view's width.
         let scroll = JournalTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
-        scroll.autohidesScrollers = true
+        // Keep the clip view for scrolling and caret tracking. A legacy scroller
+        // would narrow the text and rewrap lines as soon as the draft overflows.
+        scroll.hasVerticalScroller = false
+        scroll.hasHorizontalScroller = false
         let view = scroll.documentView as! JournalTextView
-        context.coordinator.attach(to: view)
+        coordinator.attach(to: view)
         view.isRichText = false
         view.importsGraphics = false
         view.updateDragTypeRegistration()
@@ -388,6 +395,16 @@ final class JournalTextView: NSTextView {
     var hasComposition: Bool { unmarking || hasMarkedText() }
     var contents: String { string }
     var hasFocus: Bool { window?.firstResponder === self }
+
+    override func scrollWheel(with event: NSEvent) {
+        // A short draft should not trap the wheel over the journal feed.
+        if let scroll = enclosingScrollView, bounds.height <= scroll.contentSize.height,
+           let feed = scroll.enclosingScrollView {
+            feed.scrollWheel(with: event)
+            return
+        }
+        super.scrollWheel(with: event)
+    }
 
     // Register with NSTextView so both Finder drops and the system Paste menu
     // reach the same path. Only screenshots/bitmap copies need in-memory bytes.
@@ -600,8 +617,15 @@ final class JournalTextView: NSTextView {
 #elseif os(iOS)
 extension NativeJournalEditor: UIViewRepresentable {
     func makeUIView(context: Context) -> JournalTextView {
+        makeTextView(coordinator: context.coordinator)
+    }
+
+    func makeTextView(coordinator: Coordinator) -> JournalTextView {
         let view = JournalTextView()
         view.backgroundColor = .clear
+        view.showsVerticalScrollIndicator = false
+        view.showsHorizontalScrollIndicator = false
+        view.alwaysBounceVertical = false
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
         view.contentInsetAdjustmentBehavior = .never
@@ -609,7 +633,7 @@ extension NativeJournalEditor: UIViewRepresentable {
         view.allowsEditingTextAttributes = false
         view.adjustsFontForContentSizeCategory = true
         view.load(text)
-        context.coordinator.attach(to: view)
+        coordinator.attach(to: view)
         return view
     }
 

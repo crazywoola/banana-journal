@@ -16,11 +16,18 @@ struct CalendarPanel: View {
                 // Keep the displayed month above the layout choice. Moving between
                 // five and six weeks must not reset it when the panel changes height.
                 ViewThatFits(in: .vertical) {
-                    calendar.fixedSize(horizontal: false, vertical: true)
-                    ScrollView { calendar }.scrollBounceBehavior(.basedOnSize)
+                    calendar().fixedSize(horizontal: false, vertical: true)
+                    // Trim header whitespace before resorting to scrolling.
+                    // Every date keeps its full hit target, even in landscape.
+                    calendar(compactHeader: true).fixedSize(horizontal: false, vertical: true)
+                    ScrollView {
+                        calendar(compactHeader: true)
+                    }
+                    .scrollIndicators(.never)
+                    .scrollBounceBehavior(.basedOnSize)
                 }
             } else {
-                calendar
+                calendar()
             }
         }
         .foregroundStyle(Color.ink)
@@ -28,8 +35,8 @@ struct CalendarPanel: View {
         .onChange(of: book.feed) { alignMonth() }
     }
 
-    private var calendar: some View {
-        VStack(spacing: JournalStyle.Space.small) {
+    private func calendar(compactHeader: Bool = false) -> some View {
+        VStack(spacing: compactHeader ? JournalStyle.Space.tight : JournalStyle.Space.small) {
             HStack(spacing: 3) {
                 Text(JournalDate.month(month))
                     .font(popover ? JournalStyle.TypeStyle.section : JournalStyle.TypeStyle.action)
@@ -51,7 +58,8 @@ struct CalendarPanel: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7), spacing: 0) {
                 ForEach(Array("一二三四五六日"), id: \.self) { label in
                     Text(String(label)).font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
-                        .frame(height: metrics.diameter).padding(.bottom, JournalStyle.Space.tight)
+                        .frame(height: compactHeader ? nil : metrics.diameter)
+                        .padding(.bottom, JournalStyle.Space.tight)
                         .accessibilityHidden(true)
                 }
                 ForEach(Array(CalendarDay.monthGrid(containing: month).enumerated()), id: \.offset) { _, date in

@@ -172,7 +172,7 @@ struct SettingsPanel: View {
                     else { ProgressView().progressViewStyle(.linear) }
                 }.padding(.horizontal, JournalStyle.Space.large).padding(.bottom, JournalStyle.Space.medium)
             }
-            ScrollView {
+            settingsScroll {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
                     if let errorText { Text(errorText).foregroundStyle(.red) }
                     if let feedback { Text(feedback).foregroundStyle(Color.leaf) }
@@ -199,6 +199,8 @@ struct SettingsPanel: View {
                                 Text("在「文件 → 我的 iPhone 或 iPad → 蕉记 → Journals」打开日记。")
                                 #endif
                                 action("重新读取 Markdown", JournalIcon.refresh) {
+                                    feedback = nil
+                                    errorText = nil
                                     if book.refreshFiles() { feedback = "已读取最新日记。" }
                                     else { errorText = book.problem ?? "请在同步完成后再试。"; book.problem = nil }
                                 }.disabled(book.syncing)
@@ -259,6 +261,18 @@ struct SettingsPanel: View {
             }
         }
         .onDisappear { if !busy { book.importing = false } }
+    }
+
+    private func settingsScroll<Content: View>(@ViewBuilder content: @escaping () -> Content) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                content().id("settingsTop")
+            }
+            .onChange(of: [errorText, feedback]) {
+                guard errorText != nil || feedback != nil else { return }
+                proxy.scrollTo("settingsTop", anchor: .top)
+            }
+        }
     }
 
     @ViewBuilder private var home: some View {

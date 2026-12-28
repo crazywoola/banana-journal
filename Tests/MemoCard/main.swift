@@ -54,6 +54,19 @@ struct MemoCardChecks {
         let long = try MemoArtwork.draw(style: .hills, text: String(repeating: sample, count: 6),
                                         date: date, mood: "😌", cover: nil)
         precondition(long.height > short.height)
+        // A long image should not push all the editing controls offscreen.
+        let narrow = MemoPreview.compactBounds(CGSize(width: 320, height: 445))
+        precondition(narrow.width <= 280 && narrow.height <= 445 - 250)
+        let desktop = CGSize(width: 372, height: 456)
+        for bounds in [narrow, desktop] {
+            let fit = MemoPreview(bounds: bounds, pixels: long, expanded: false)
+            let full = MemoPreview(bounds: bounds, pixels: long, expanded: true)
+            precondition(fit.canExpand && fit.height == bounds.height)
+            precondition(full.height > fit.height)
+            precondition(full.height == bounds.width * CGFloat(long.height) / CGFloat(long.width))
+        }
+        let compact = MemoPreview(bounds: desktop, pixels: short, expanded: false)
+        precondition(!compact.canExpand && compact.height <= desktop.height)
         let coverOnly = try MemoArtwork.draw(style: .ink, text: "", date: nil, mood: nil, cover: short)
         precondition(coverOnly.width == 1200)
         for (value, expected) in [("", MemoError.empty),

@@ -184,6 +184,8 @@ struct JournalHome: View {
                 .padding(.bottom, book.writing ? 0 : 44)
                 .frame(maxWidth: .infinity).id("top").journalScrollContent()
             }
+            .scrollIndicators(book.writing ? .never : .automatic, axes: .vertical)
+            .scrollBounceBehavior(.basedOnSize)
             .onChange(of: book.writing) {
                 if !book.writing, let editing = book.editing { scroller.scrollTo(editing, anchor: .center) }
                 else { scroller.scrollTo("top", anchor: .top) }
@@ -436,11 +438,5 @@ private struct NewRecordComposer: View {
             book.draft = draft
         }), focused: $book.focusEditor, submit: book.post)
             .disabled(book.editing != nil)
-        if !book.writing, let key = book.draft.day, key != (book.feed.day ?? book.today) {
-            HStack {
-                Text("草稿日期 \(key)")
-                Button("改为当前所选日期") { book.draft.day = book.feed.day ?? book.today }
-            }.font(.footnote).foregroundStyle(Color.quiet).padding(.top, JournalStyle.Space.small)
-        }
     }
 }

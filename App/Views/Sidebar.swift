@@ -55,10 +55,9 @@ struct Sidebar: View {
                                     favoriteTopics
                                 }
                                 .padding(.bottom, JournalStyle.Space.tight)
-                                .journalScrollContent()
                             }
                             .scrollBounceBehavior(.basedOnSize)
-                            .scrollIndicators(.hidden)
+                            .scrollIndicators(.never)
                             .onChange(of: calendarOpen) {
                                 if calendarOpen { scroller.scrollTo("sidebar.calendar", anchor: .bottom) }
                             }

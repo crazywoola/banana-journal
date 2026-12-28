@@ -25,6 +25,7 @@ struct MemoCard: View {
     @State private var copy: String?
     @State private var editingCopy = false
     @State private var rendered: MemoResult?
+    @State private var expanded = false
     @State private var exporting = false
     @State private var message: String?
 
@@ -64,7 +65,7 @@ struct MemoCard: View {
             GeometryReader { bounds in
                 if bounds.size.width >= 630 {
                     HStack(spacing: 20) {
-                        preview(in: bounds.size.height)
+                        preview
                         VStack(spacing: JournalStyle.Space.regular) {
                             ScrollView { options.journalScrollContent() }.scrollBounceBehavior(.basedOnSize)
                             actions
@@ -75,8 +76,7 @@ struct MemoCard: View {
                     VStack(spacing: JournalStyle.Space.medium) {
                         ScrollView {
                             VStack(spacing: JournalStyle.Space.regular) {
-                                previewContent
-                                    .frame(maxWidth: 310)
+                                previewContent(in: MemoPreview.compactBounds(bounds.size))
                                     .padding(.vertical, JournalStyle.Space.small)
                                 options
                             }
@@ -115,27 +115,50 @@ struct MemoCard: View {
         } message: { Text(message ?? "") }
     }
 
-    private func preview(in height: CGFloat) -> some View {
-        ScrollView {
-            previewContent
-                .padding(10)
-                .frame(maxWidth: .infinity, minHeight: height)
-                .journalScrollContent()
+    private var preview: some View {
+        GeometryReader { bounds in
+            ScrollView {
+                previewContent(in: bounds.size)
+                    .frame(maxWidth: .infinity, minHeight: bounds.size.height)
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .padding(10)
         .background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.card))
     }
 
-    @ViewBuilder private var previewContent: some View {
+    @ViewBuilder private func previewContent(in bounds: CGSize) -> some View {
+        // Keep the previous dimensions, never the previous image, while a change
+        // to the cover, date, or mood is being rendered. Controls stay in place.
+        let pixels = try? rendered?.result.get().pixels
+        let layout = MemoPreview(bounds: bounds, pixels: pixels, expanded: expanded)
         switch current {
         case .success(let card):
-            card.image.resizable().scaledToFit()
+            let picture = card.image.resizable().scaledToFit()
                 .clipShape(RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
                 .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.tool).strokeBorder(Color.ink.opacity(0.07)))
                 .shadow(color: Color.black.opacity(0.09), radius: 7, y: 3)
-                .accessibilityLabel("卡片预览")
-                .accessibilityValue("\(style.title)，\(card.pixels.width) × \(card.pixels.height) 像素")
-                .accessibilityIdentifier("memo-card.preview")
+                .frame(width: bounds.width, height: layout.height)
+            Group {
+                if layout.canExpand {
+                    Button { expanded.toggle() } label: {
+                        picture.contentShape(Rectangle())
+                            .overlay(alignment: .topTrailing) {
+                                JournalMenuIcon(icon: expanded ? "minus.magnifyingglass" : "plus.magnifyingglass")
+                                    .background(Color.paper.opacity(0.9), in: Circle()).padding(4)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .help(expanded ? "查看完整卡片" : "放大阅读")
+                    .accessibilityHint(expanded ? "查看完整卡片" : "放大阅读")
+                } else {
+                    picture
+                }
+            }
+            .accessibilityLabel("卡片预览")
+            .accessibilityValue("\(style.title)，\(card.pixels.width) × \(card.pixels.height) 像素")
+            .accessibilityIdentifier("memo-card.preview")
         case .failure(let error):
             VStack(spacing: JournalStyle.Space.medium) {
                 Image(systemName: error == .tooLong ? JournalIcon.file : JournalIcon.warning)
@@ -149,7 +172,7 @@ struct MemoCard: View {
             .padding(JournalStyle.Space.regular).frame(maxWidth: .infinity, minHeight: 180)
         case nil:
             ProgressView("正在制作卡片…").controlSize(.small)
-                .frame(maxWidth: .infinity, minHeight: 180)
+                .frame(width: bounds.width, height: layout.height)
         }
     }
 
@@ -208,7 +231,7 @@ struct MemoCard: View {
     private var coverChoices: some View {
         VStack(alignment: .leading, spacing: 6) {
             if entry.media.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     LazyHStack(spacing: 6) {
                         ForEach(entry.media.indices, id: \.self) { index in
                             let item = entry.media[index]
@@ -226,7 +249,7 @@ struct MemoCard: View {
                             .accessibilityAddTraits(index == coverIndex ? .isSelected : [])
                         }
                     }
-                }
+                }.scrollIndicators(.never)
             }
             if entry.media.indices.contains(coverIndex), entry.media[coverIndex].isVideo {
                 Text("视频仅使用静态画面").font(.caption).foregroundStyle(Color.quiet)
@@ -277,9 +300,32 @@ struct MemoCard: View {
     }
 }
 
+/// Only the on-screen preview is scaled down. The shared PNG stays at 3×.
+struct MemoPreview {
+    let height: CGFloat
+    let canExpand: Bool
+
+    static func compactBounds(_ size: CGSize) -> CGSize {
+        // Reserve the action bar and at least the paper selector on a small phone.
+        CGSize(width: min(310, max(0, size.width - 40)), height: min(360, max(180, size.height - 250)))
+    }
+
+    init(bounds: CGSize, pixels: CGImage?, expanded: Bool) {
+        guard let pixels else {
+            height = min(180, bounds.height)
+            canExpand = false
+            return
+        }
+        let fullHeight = bounds.width * CGFloat(pixels.height) / CGFloat(pixels.width)
+        canExpand = fullHeight > bounds.height
+        height = expanded ? fullHeight : min(bounds.height, fullHeight)
+    }
+}
+
 private struct MemoExcerpt: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
+    @FocusState private var focused: Bool
     let apply: (String) -> Void
 
     init(text: String, apply: @escaping (String) -> Void) {
@@ -288,23 +334,34 @@ private struct MemoExcerpt: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
-            JournalSheetHeader(title: "编辑卡片文字") { dismiss() }
-            Text("修改只用于这次分享，原日记保持不变。").font(.callout).foregroundStyle(Color.quiet)
-            TextEditor(text: $text)
-                .font(.body).foregroundStyle(Color.ink).scrollContentBackground(.hidden)
-                .padding(JournalStyle.Space.small).paperSurface()
-                .accessibilityIdentifier("memo-card.text")
-            HStack {
-                if text.count > 180 {
-                    Button("只取开头 180 字") { text = String(text.prefix(180)) }
-                        .buttonStyle(.plain).foregroundStyle(Color.leaf)
+        GeometryReader { bounds in
+            let compact = bounds.size.height < 260
+            VStack(alignment: .leading, spacing: compact ? JournalStyle.Space.tight : JournalStyle.Space.medium) {
+                JournalSheetHeader(title: "编辑卡片文字") { dismiss() }
+                if !compact {
+                    Text("修改只用于这次分享，原日记保持不变。").font(.callout).foregroundStyle(Color.quiet)
+                        .lineLimit(2).minimumScaleFactor(0.8)
                 }
-                Spacer()
-                Button("完成") { apply(text); dismiss() }
-                    .buttonStyle(JournalButton()).accessibilityIdentifier("memo-card.done")
+                TextEditor(text: $text)
+                    .focused($focused)
+                    .font(.body).foregroundStyle(Color.ink).scrollContentBackground(.hidden)
+                    .scrollIndicators(.never)
+                    .scrollDismissesKeyboard(.interactively)
+                    .padding(JournalStyle.Space.small).paperSurface(focused: focused)
+                    .accessibilityIdentifier("memo-card.text")
+                HStack {
+                    if text.prefix(181).count > 180 {
+                        Button("只取开头 180 字") { text = String(text.prefix(180)) }
+                            .font(JournalStyle.TypeStyle.action)
+                            .buttonStyle(.plain).foregroundStyle(Color.leaf)
+                    }
+                    Spacer()
+                    Button("完成") { apply(text); dismiss() }
+                        .buttonStyle(JournalButton()).accessibilityIdentifier("memo-card.done")
+                }
             }
-        }.padding(20).sheetSize(460, 360)
+            .padding(.horizontal, 20).padding(.vertical, compact ? JournalStyle.Space.tight : 20)
+        }.sheetSize(460, 360)
     }
 }
 

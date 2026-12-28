@@ -107,6 +107,24 @@ private enum WorkspaceChecks {
         try expect(try current.search(fresh) == [next.id], "New index is not searchable")
     }
 
+    static func editWhileSearching(_ root: URL) async throws {
+        let book = Notebook(directory: root, preferences: prefs())
+        let a = JournalEntry(day: day, text: "apple")
+        let b = JournalEntry(day: day, text: "banana")
+        try expect(book.commit([a, b], publish: false), "Seed searchable entries")
+        book.query = a.text
+        try await waitForIndex(book)
+        try expect(book.visible.map(\.id) == [a.id], "First search shows the editable row")
+        book.query = b.text
+        book.startEditing(a)
+        try await waitForIndex(book)
+        try expect(book.editing == a.id && Set(book.visible.map(\.id)) == [a.id, b.id],
+                   "A pending result must not remove the active editor and its controls")
+        book.finishEditing()
+        try expect(book.visible.map(\.id) == [b.id] && book.query == b.text,
+                   "Closing the editor restores the current results")
+    }
+
     static func resetAndRestart(_ local: URL) async throws {
         let p = prefs()
         try InsightPreferences(provider: .deepSeek).save(in: p)
@@ -443,6 +461,7 @@ private enum WorkspaceChecks {
             let marker = Data("remote fixture".utf8)
             try marker.write(to: external)
             try await staleSearch(root.appending(path: "search"))
+            try await editWhileSearching(root.appending(path: "editing-search"))
             try await mediaRoundTrip(root.appending(path: "media-workspace"))
             try await draftMediaRecovery(root.appending(path: "draft-media"))
             try await references(root.appending(path: "references"))

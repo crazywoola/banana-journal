@@ -45,6 +45,11 @@ struct Composer: View {
 
     private var empty: Bool { media.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var enabled: Bool { !empty && !composing && !book.readOnly && book.mediaImports == 0 }
+    private var selectedDay: String { book.feed.day ?? book.today }
+    private var otherDraftDay: String? {
+        guard !editing, let day = book.draft.day, day != selectedDay else { return nil }
+        return day
+    }
     private var inputHeight: CGFloat {
         if preview && !media.isEmpty { return 256 }
         return max(editing ? 125 : 88, min(height + 14, editing ? 245 : 180))
@@ -53,12 +58,14 @@ struct Composer: View {
     private var writingHeight: CGFloat {
         // Leave room for typing with the keyboard up on a small phone.
         let thumbnails: CGFloat = !preview && !media.isEmpty ? 80 + JournalStyle.Space.medium : 0
-        return max(viewport, 228 + thumbnails + (formatting && !preview ? 56 : 0))
+        let dateHeight = otherDraftDay == nil ? 0 : JournalStyle.tool + JournalStyle.Space.medium
+        return max(viewport, 228 + dateHeight + thumbnails + (formatting && !preview ? 56 : 0))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
             if writing { writingBar }
+            if let day = otherDraftDay { draftDate(day) }
             if formatting && !preview { formatBar }
             ZStack(alignment: .topLeading) {
                 Text(verbatim: String(text.prefix(1200))).font(.system(size: 17)).lineSpacing(4)
@@ -90,17 +97,14 @@ struct Composer: View {
                             if !media.isEmpty { JournalMediaView(media: media) }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .scrollIndicators(.never)
+                    .scrollBounceBehavior(.basedOnSize)
                 }
             }.frame(height: writing ? nil : inputHeight)
                 .frame(maxHeight: writing ? .infinity : nil)
                 .padding(.trailing, !writing && !preview ? 33 : 0)
                 .overlay(alignment: .topTrailing) {
-                    if !writing {
-                        ToolButton(icon: JournalIcon.focus, label: "专注写作", size: 17) {
-                            book.toggleWriting()
-                            focused = true
-                        }.disabled(composing || book.mediaImports > 0).offset(x: 5, y: -6)
-                    }
+                    if !writing && !preview { focusButton.offset(x: 5, y: -6) }
                 }
             if !preview && !media.isEmpty {
                 JournalMediaView(media: media, onRemove: attachments.remove)
@@ -173,6 +177,25 @@ struct Composer: View {
 
     private func openReference(_ id: UUID) { reference = JournalReference(id) }
 
+    private var focusButton: some View {
+        ToolButton(icon: JournalIcon.focus, label: "专注写作", size: 17) {
+            book.toggleWriting()
+            focused = true
+        }.disabled(composing || book.mediaImports > 0)
+    }
+
+    private func draftDate(_ day: String) -> some View {
+        HStack(spacing: JournalStyle.Space.small) {
+            Text("将记入 \(day)").foregroundStyle(Color.quiet)
+            Button(selectedDay == book.today ? "改为今天" : "改为 \(selectedDay)") {
+                book.draft.day = selectedDay
+            }
+            .buttonStyle(.plain).foregroundStyle(Color.leaf)
+            .disabled(composing).accessibilityIdentifier("draft.change-day")
+        }
+        .font(JournalStyle.TypeStyle.label).monospacedDigit().frame(minHeight: JournalStyle.tool)
+    }
+
     private func insertReference() {
         guard let id = pendingReference else { return }
         pendingReference = nil
@@ -207,8 +230,9 @@ struct Composer: View {
                         }
                         Button("Markdown 样式", systemImage: JournalIcon.format) { formatting.toggle() }
                         #if os(iOS)
-                        if focused && !editing && !writing {
+                        if focused && narrow && !writing {
                             Button("收起键盘", systemImage: JournalIcon.keyboard) { focused = false }
+                                .disabled(composing)
                         }
                         #endif
                     } label: { JournalMenuIcon(icon: JournalIcon.more, active: formatting) }
@@ -226,9 +250,10 @@ struct Composer: View {
                     focused = !preview
                 }.disabled(composing || (empty && !preview))
             }
+            if preview && !writing { focusButton }
             #if os(iOS)
-            if !compact && focused && !editing && !writing {
-                ToolButton(icon: JournalIcon.keyboard, label: "收起键盘") { focused = false }
+            if !narrow && focused && !writing && !preview {
+                ToolButton(icon: JournalIcon.keyboard, label: "收起键盘") { focused = false }.disabled(composing)
             }
             #endif
         }.fixedSize()
@@ -270,7 +295,7 @@ struct Composer: View {
             }.quietMenu().accessibilityLabel("写作字体").help("写作字体").disabled(composing)
             #if os(iOS)
             if focused {
-                ToolButton(icon: JournalIcon.keyboard, label: "收起键盘") { focused = false }
+                ToolButton(icon: JournalIcon.keyboard, label: "收起键盘") { focused = false }.disabled(composing)
             }
             #endif
         }.foregroundStyle(Color.quiet).padding(.bottom, JournalStyle.Space.small)

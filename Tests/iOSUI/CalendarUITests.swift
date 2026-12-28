@@ -42,7 +42,7 @@ final class CalendarUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Morning coffee"].waitForExistence(timeout: 5))
         open.tap()
         XCTAssertTrue(goToday.waitForExistence(timeout: 5))
-        capture("Calendar · Today with a journal entry")
+        capture("今天有记录")
         XCTAssertTrue(day(today).isHittable)
 
         // A complete Monday–Sunday row plus the following Monday, even in February.
@@ -73,7 +73,7 @@ final class CalendarUITests: XCTestCase {
         open.tap()
         XCTAssertTrue(day(previous).waitForExistence(timeout: 5))
         XCTAssertTrue(day(previous).isSelected)
-        capture("Calendar · Last day of previous month selected")
+        capture("选中上月最后一天")
         app.buttons["calendar.next"].tap()
         XCTAssertTrue(day(today).waitForExistence(timeout: 5))
         app.buttons["calendar.previous"].tap()
@@ -83,7 +83,7 @@ final class CalendarUITests: XCTestCase {
         open.tap()
         XCTAssertTrue(day(today).waitForExistence(timeout: 5))
         XCTAssertTrue(day(today).isSelected)
-        capture("Calendar · Today selected with a journal entry")
+        capture("选中有记录的今天")
         goToday.tap()
         XCTAssertTrue(app.staticTexts["Morning coffee"].waitForExistence(timeout: 5))
 
@@ -96,10 +96,32 @@ final class CalendarUITests: XCTestCase {
         XCTAssertGreaterThan(app.frame.width, app.frame.height)
         open.tap()
         XCTAssertTrue(goToday.waitForExistence(timeout: 5))
-        capture("Calendar · Landscape")
+        capture("横屏日历")
         XCTAssertTrue(goToday.isHittable)
-        goToday.tap()
-        XCTAssertTrue(open.waitForExistence(timeout: 5))
+
+        // Exercise the sixth row on every run. A short sheet can still scroll
+        // to the final date without shrinking the tap target or showing a rail.
+        var month = first
+        for _ in 0..<12 {
+            let next = try XCTUnwrap(calendar.date(byAdding: .month, value: 1, to: month))
+            let last = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: next))
+            let offset = (calendar.component(.weekday, from: month) + 5) % 7
+            if offset + calendar.component(.day, from: last) > 35 {
+                let lastDay = day(last)
+                if !lastDay.exists || !lastDay.isHittable { day(month).swipeUp() }
+                XCTAssertTrue(lastDay.waitForExistence(timeout: 5))
+                XCTAssertTrue(lastDay.isHittable)
+                XCTAssertGreaterThanOrEqual(lastDay.frame.height, 43)
+                capture("横屏日历第六行")
+                lastDay.tap()
+                XCTAssertTrue(open.waitForExistence(timeout: 5))
+                return
+            }
+            app.buttons["calendar.next"].tap()
+            XCTAssertTrue(day(next).waitForExistence(timeout: 5))
+            month = next
+        }
+        XCTFail("未能找到包含六行日期的月份")
     }
 }
 #endif

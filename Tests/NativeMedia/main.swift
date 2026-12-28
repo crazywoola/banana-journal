@@ -99,6 +99,24 @@ struct MediaChecks {
         try await makeMovie(video.url(in: folder))
         let videoFrame = await preview(video, 80)
         try check(videoFrame?.height == 80 && videoFrame?.width == 48, "Rotated movie thumbnail")
+        let gallery = [video, portrait, photo, video, portrait]
+        typealias Selection = JournalMediaView.Selection
+        try check(Selection(0, in: gallery, editing: false).playVideo, "Direct video taps play")
+        try check(!Selection(0, in: gallery, editing: true).playVideo, "Draft previews stay silent")
+        try check(!Selection(1, in: gallery, editing: false).playVideo, "Photos do not request playback")
+        let more = Selection(3, in: gallery, editing: false)
+        try check(more.remaining == 1 && !more.playVideo, "Opening the +N overlay stays silent")
+        try check(Selection(3, in: gallery, editing: true).remaining == 0, "Show all draft attachments")
+        let left = CGSize(width: -80, height: 8)
+        let right = CGSize(width: 80, height: 8)
+        try check(MediaSwipe.step(left) == 1 && MediaSwipe.step(right) == -1, "Photo swipe direction")
+        try check(MediaSwipe.step(CGSize(width: 80, height: 75)) == nil, "Ignore diagonal swipes")
+        func movieSwipe(_ delta: CGSize, _ x: CGFloat, _ y: CGFloat) -> Int? {
+            MediaSwipe.step(delta, videoStart: CGPoint(x: x, y: y), in: CGSize(width: 360, height: 480))
+        }
+        try check(movieSwipe(left, 344, 220) == 1 && movieSwipe(right, 15, 220) == -1, "Video edge swipes")
+        try check(movieSwipe(left, 180, 220) == nil && movieSwipe(left, 344, 435) == nil,
+                  "Do not page when seeking in the movie or on its timeline")
         let notebook = Notebook(mediaFolder: folder)
         for count in 1...5 {
             let items = (0..<count).map { _ in media("jpg") }
