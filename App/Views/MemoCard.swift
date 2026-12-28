@@ -61,7 +61,7 @@ struct MemoCard: View {
     var body: some View {
         VStack(spacing: 0) {
             JournalSheetHeader(title: "分享卡片") { dismiss() }
-                .padding(.horizontal, 20).padding(.vertical, JournalStyle.Space.regular)
+                .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
             GeometryReader { bounds in
                 if bounds.size.width >= 630 {
                     HStack(spacing: 20) {
@@ -71,7 +71,7 @@ struct MemoCard: View {
                             actions
                         }.frame(width: 252)
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, JournalStyle.sheetInset)
                 } else {
                     VStack(spacing: JournalStyle.Space.medium) {
                         ScrollView {
@@ -84,7 +84,7 @@ struct MemoCard: View {
                             .journalScrollContent()
                         }.scrollBounceBehavior(.basedOnSize)
                         actions
-                    }.padding(.horizontal, 20)
+                    }.padding(.horizontal, JournalStyle.sheetInset)
                 }
             }
             .padding(.bottom, JournalStyle.Space.regular)
@@ -149,7 +149,7 @@ struct MemoCard: View {
                                     .background(Color.paper.opacity(0.9), in: Circle()).padding(4)
                             }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MediaThumbnailStyle())
                     .help(expanded ? "查看完整卡片" : "放大阅读")
                     .accessibilityHint(expanded ? "查看完整卡片" : "放大阅读")
                 } else {
@@ -191,23 +191,21 @@ struct MemoCard: View {
                         Text("编辑卡片文字")
                         Spacer()
                         Image(systemName: JournalIcon.forward).font(.caption).foregroundStyle(Color.hint)
-                    }.frame(minHeight: JournalStyle.rowHeight).contentShape(Rectangle())
+                    }.frame(minHeight: JournalStyle.rowHeight).padding(.horizontal, JournalStyle.Space.small)
                 }
-                .buttonStyle(.plain).disabled(copy == nil).accessibilityIdentifier("memo-card.edit")
-                Divider()
+                .buttonStyle(JournalActionStyle()).disabled(copy == nil).opacity(copy == nil ? 0.5 : 1)
+                .accessibilityIdentifier("memo-card.edit")
                 option("显示日期", icon: JournalIcon.calendar, isOn: $showDate, id: "date")
                 if mood != nil {
-                    Divider()
                     option("显示心情", icon: JournalIcon.mood, isOn: $showMood, id: "mood")
                 }
                 if !entry.media.isEmpty {
-                    Divider()
                     option("添加封面", icon: "photo", isOn: $useCover, id: "media")
-                    if useCover { coverChoices }
+                    if useCover { coverChoices.padding(.horizontal, JournalStyle.Space.small) }
                 }
             }
             .font(JournalStyle.TypeStyle.body).toggleStyle(.switch).controlSize(.small)
-            .padding(.horizontal, JournalStyle.Space.medium).padding(.vertical, JournalStyle.Space.tight)
+            .padding(JournalStyle.Space.tight)
             .paperSurface(radius: JournalStyle.Radius.button)
             Label {
                 Text("只分享预览中的图片，不附带原文件或定位信息。")
@@ -217,14 +215,15 @@ struct MemoCard: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func option(_ title: String, icon: String, isOn: Binding<Bool>, id: String) -> some View {
+    @ViewBuilder private func option(_ title: String, icon: String, isOn: Binding<Bool>, id: String) -> some View {
+        Divider().padding(.horizontal, JournalStyle.Space.small)
         Toggle(isOn: isOn) {
             HStack {
                 Image(systemName: icon).frame(width: 18).foregroundStyle(Color.leaf)
                 Text(verbatim: title)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minHeight: JournalStyle.rowHeight)
+        .frame(minHeight: JournalStyle.rowHeight).padding(.horizontal, JournalStyle.Space.small).journalHover()
         .accessibilityLabel(title).accessibilityIdentifier("memo-card.\(id)")
     }
 
@@ -232,7 +231,7 @@ struct MemoCard: View {
         VStack(alignment: .leading, spacing: 6) {
             if entry.media.count > 1 {
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: 6) {
+                    LazyHStack(spacing: JournalStyle.Space.small) {
                         ForEach(entry.media.indices, id: \.self) { index in
                             let item = entry.media[index]
                             Button { coverIndex = index } label: {
@@ -240,16 +239,17 @@ struct MemoCard: View {
                                     .frame(width: 46, height: 46)
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                     .padding(3)
-                                    .overlay(RoundedRectangle(cornerRadius: 8)
+                                    .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.tool)
                                         .strokeBorder(index == coverIndex ? Color.leaf : .clear, lineWidth: 2))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(MediaThumbnailStyle())
                             .accessibilityLabel(item.isVideo ? "视频封面 \(index + 1)" : "图片 \(index + 1)")
                             .accessibilityIdentifier("memo-card.media.\(index)")
                             .accessibilityAddTraits(index == coverIndex ? .isSelected : [])
                         }
                     }
-                }.scrollIndicators(.never)
+                }.scrollIndicators(.never).frame(height: 52)
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
             if entry.media.indices.contains(coverIndex), entry.media[coverIndex].isVideo {
                 Text("视频仅使用静态画面").font(.caption).foregroundStyle(Color.quiet)
@@ -351,16 +351,20 @@ private struct MemoExcerpt: View {
                     .accessibilityIdentifier("memo-card.text")
                 HStack {
                     if text.prefix(181).count > 180 {
-                        Button("只取开头 180 字") { text = String(text.prefix(180)) }
-                            .font(JournalStyle.TypeStyle.action)
-                            .buttonStyle(.plain).foregroundStyle(Color.leaf)
+                        Button { text = String(text.prefix(180)) } label: {
+                            Text("只取开头 180 字").font(JournalStyle.TypeStyle.action)
+                                .padding(.horizontal, JournalStyle.Space.small)
+                                .frame(minHeight: JournalStyle.actionHeight)
+                        }
+                        .buttonStyle(JournalActionStyle()).foregroundStyle(Color.leaf)
                     }
                     Spacer()
                     Button("完成") { apply(text); dismiss() }
                         .buttonStyle(JournalButton()).accessibilityIdentifier("memo-card.done")
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, compact ? JournalStyle.Space.tight : 20)
+            .padding(.horizontal, JournalStyle.sheetInset)
+            .padding(.vertical, compact ? JournalStyle.Space.tight : JournalStyle.Space.regular)
         }.sheetSize(460, 360)
     }
 }
@@ -516,9 +520,9 @@ private struct MemoSwatch: View {
                 .padding(3).overlay(RoundedRectangle(cornerRadius: 9)
                     .strokeBorder(selected ? Color.leaf : .hairline, lineWidth: selected ? 2 : 1))
                 Text(style.title).font(JournalStyle.TypeStyle.label).foregroundStyle(selected ? Color.leaf : .quiet)
-            }.frame(maxWidth: .infinity).contentShape(Rectangle())
+            }.frame(maxWidth: .infinity).padding(.bottom, JournalStyle.Space.tight)
         }
-        .buttonStyle(.plain).accessibilityLabel(style.title)
+        .buttonStyle(JournalActionStyle()).accessibilityLabel(style.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("memo-card.style.\(style.rawValue)")
     }

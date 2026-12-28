@@ -24,7 +24,7 @@ struct KeyPanel: View {
     private var modelChoices: [String] { catalog ?? provider.presets }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
             JournalSheetHeader(title: "关联洞察") { dismiss() }
             ScrollView {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
@@ -37,27 +37,31 @@ struct KeyPanel: View {
                     credential
                     modelSelection
                     HStack(alignment: .top, spacing: JournalStyle.Space.small) {
-                        Image(systemName: JournalIcon.privacy).foregroundStyle(Color.leaf).accessibilityHidden(true)
+                        Image(systemName: JournalIcon.privacy).foregroundStyle(Color.leaf)
+                            .frame(width: 20).accessibilityHidden(true)
                         privacy
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(JournalStyle.Space.medium)
-                    .background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
                 }
                 .font(JournalStyle.TypeStyle.body)
                 .foregroundStyle(Color.quiet)
                 .lineSpacing(3)
                 .journalScrollContent()
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
             if let failure {
-                Text(failure).font(.callout).foregroundStyle(.red)
+                Text(failure).font(.callout).foregroundStyle(Color.destructive)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 if configured {
-                    Button("移除密钥", role: .destructive) { removing = true }
-                        .buttonStyle(.plain).foregroundStyle(Color.destructive).disabled(request != nil)
+                    Button(role: .destructive) { removing = true } label: {
+                        Text("移除密钥").font(JournalStyle.TypeStyle.action).foregroundStyle(Color.destructive)
+                            .padding(.horizontal, JournalStyle.Space.small)
+                            .frame(minHeight: JournalStyle.actionHeight)
+                    }
+                    .buttonStyle(JournalActionStyle(hover: .destructive.opacity(0.08), pressed: .destructive.opacity(0.15)))
+                    .disabled(request != nil)
                 }
                 Spacer()
                 Button(key.isEmpty ? "保存设置" : "保存密钥", action: save)
@@ -65,7 +69,8 @@ struct KeyPanel: View {
                     .disabled(request != nil || destination.model.isEmpty)
             }
         }
-        .padding(JournalStyle.Space.large).sheetSize(480, 604)
+        .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
+        .sheetSize(480, 604)
         .foregroundStyle(Color.ink).tint(Color.leaf)
         .onAppear { select(InsightPreferences.load(in: book.insightDefaults).provider) }
         .onDisappear(perform: clearInput)
@@ -93,8 +98,10 @@ struct KeyPanel: View {
                 failure = book.revealJournalFolder()
             } label: {
                 Label("在访达中打开 Journals", systemImage: JournalIcon.folder)
+                    .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
             }
-            .buttonStyle(.plain).foregroundStyle(Color.leaf)
+            .buttonStyle(JournalActionStyle()).foregroundStyle(Color.leaf)
+            .padding(.leading, -JournalStyle.Space.small)
             .accessibilityIdentifier("insight.reveal-journals")
             #else
             Label("文件 → 我的 iPhone 或 iPad → 蕉记 → Journals", systemImage: JournalIcon.folder)
@@ -105,14 +112,15 @@ struct KeyPanel: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(JournalStyle.Space.medium)
-        .background(Color.selection, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+        .background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
     }
 
     private var credential: some View {
         VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
             HStack {
-                Text(provider.rawValue + " API Key").font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
-                Spacer()
+                Text(provider.rawValue + " API Key").font(JournalStyle.TypeStyle.action)
+                    .foregroundStyle(Color.ink).layoutPriority(1)
+                Spacer(minLength: 0)
                 if configured {
                     Label("已保存在本机", systemImage: JournalIcon.protected)
                         .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.leaf)
@@ -143,12 +151,17 @@ struct KeyPanel: View {
                 Spacer()
                 if request != nil {
                     ProgressView().controlSize(.small)
-                    Button("取消", action: cancel).buttonStyle(.plain).foregroundStyle(Color.leaf)
+                    Button(action: cancel) {
+                        Text("取消").padding(.horizontal, JournalStyle.Space.small)
+                            .frame(minHeight: JournalStyle.tool)
+                    }
+                    .buttonStyle(JournalActionStyle()).foregroundStyle(Color.leaf)
                 } else {
                     Button(action: fetch) {
                         Label(catalog == nil ? "获取模型" : "刷新模型", systemImage: JournalIcon.refresh)
+                            .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
                     }
-                    .buttonStyle(.plain).foregroundStyle(Color.leaf)
+                    .buttonStyle(JournalActionStyle()).foregroundStyle(Color.leaf)
                     .disabled(!configured && key.isEmpty)
                 }
             }
@@ -195,17 +208,23 @@ struct KeyPanel: View {
     }
 
     private var privacy: some View {
-        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
             Text("点发送后，所选记录的日期和正文会提交给 \(provider.rawValue)，按 API 用量计费。")
             switch provider {
             case .openAI:
-                Link("OpenAI 数据保留说明 ↗", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
-                    .foregroundStyle(Color.leaf)
+                privacyLink("OpenAI 数据保留说明 ↗", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)
             case .deepSeek:
-                Link("DeepSeek API 说明 ↗", destination: URL(string: "https://api-docs.deepseek.com/zh-cn/")!)
-                    .foregroundStyle(Color.leaf)
+                privacyLink("DeepSeek API 说明 ↗", destination: URL(string: "https://api-docs.deepseek.com/zh-cn/")!)
             }
         }.font(JournalStyle.TypeStyle.caption)
+    }
+
+    private func privacyLink(_ title: String, destination: URL) -> some View {
+        Link(destination: destination) {
+            Text(verbatim: title).padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+        }
+        .buttonStyle(JournalActionStyle()).foregroundStyle(Color.leaf)
+        .padding(.leading, -JournalStyle.Space.small)
     }
 
     private func select(_ next: InsightProvider) {

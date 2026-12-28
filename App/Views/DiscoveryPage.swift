@@ -27,12 +27,14 @@ struct DiscoveryPage: View {
                             } label: {
                                 Label("换一组", systemImage: JournalIcon.shuffle)
                                     .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.leaf)
-                                    .frame(minHeight: JournalStyle.actionHeight)
+                                    .padding(.horizontal, JournalStyle.Space.small)
+                                    .frame(minHeight: 44)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(JournalActionStyle())
                             .accessibilityIdentifier("discovery.shuffle")
                         }
                     }
+                    .padding(.leading, JournalStyle.Space.small)
                     ForEach(collection.page(turn)) { group in
                         card(group)
                     }
@@ -94,16 +96,19 @@ struct DiscoveryPage: View {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
                     Text(verbatim: group.heading)
                         .font(JournalStyle.TypeStyle.section).lineLimit(2)
+                        .help(group.heading).accessibilityAddTraits(.isHeader)
                     Text(group.reason)
                         .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.horizontal, JournalStyle.Space.small)
             .padding(.bottom, JournalStyle.Space.regular)
             ForEach(group.entries) { entry in
                 Rectangle().fill(Color.hairline).frame(height: 1)
-                HStack(alignment: .top, spacing: JournalStyle.Space.small) {
+                    .padding(.horizontal, JournalStyle.Space.small)
+                HStack(alignment: .top, spacing: JournalStyle.Space.tight) {
                     Button { reading = entry } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 7) {
@@ -120,24 +125,25 @@ struct DiscoveryPage: View {
                                 .multilineTextAlignment(.leading).lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.vertical, 14).contentShape(Rectangle())
+                        .padding(.vertical, JournalStyle.Space.medium)
+                        .padding(.horizontal, JournalStyle.Space.small)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("查看 \(entry.day) 的原文，\(String(entry.text.prefix(40)))")
+                    .accessibilityLabel("查看 \(entry.day) 的原文，\(entry.text.isEmpty ? entry.mediaSummary : String(entry.text.prefix(40)))")
                     .help("查看原文")
                     .accessibilityIdentifier("discovery.entry")
                     Button { book.change(entry.id) { $0.isStarred.toggle() } } label: {
                         Image(systemName: entry.isStarred ? JournalIcon.starred : JournalIcon.star)
                             .font(.system(size: 16))
-                            .foregroundStyle(entry.isStarred ? Color.sunshine : .hint)
-                            .frame(width: 40, height: 44).contentShape(Rectangle())
+                            .foregroundStyle(entry.isStarred ? Color.sunshine : .quiet)
+                            .frame(width: 44, height: 44)
                     }
-                    .buttonStyle(.plain)
                     .disabled(book.readOnly || book.savingBatch)
                     .accessibilityLabel(entry.isStarred ? "取消星标" : "添加星标")
                     .help(entry.isStarred ? "取消星标" : "添加星标")
                     .accessibilityIdentifier("discovery.star")
                 }
+                .buttonStyle(JournalActionStyle())
+                .padding(.vertical, JournalStyle.Space.tight)
             }
             HStack(spacing: JournalStyle.Space.small) {
                 Text("发送前可调整选择")
@@ -151,26 +157,31 @@ struct DiscoveryPage: View {
                 .buttonStyle(JournalButton(primary: false))
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("discovery.insights")
-            }.padding(.top, 5)
+            }
+            .padding(.horizontal, JournalStyle.Space.small)
+            .padding(.top, JournalStyle.Space.small)
         }
-        .padding(JournalStyle.Space.regular)
-        .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.card).stroke(Color.hairline))
+        .padding(.horizontal, JournalStyle.Space.small)
+        .padding(.vertical, JournalStyle.Space.regular)
+        .paperSurface(radius: JournalStyle.Radius.card)
     }
 
     private func original(_ entry: JournalEntry) -> some View {
         VStack(spacing: 0) {
-            JournalSheetHeader(title: entry.day) { reading = nil }.padding(20)
+            JournalSheetHeader(title: entry.day) { reading = nil }
+                .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
                     if !entry.text.isEmpty {
                         Text(verbatim: entry.text)
                             .font(.system(size: 16)).lineSpacing(5)
                             .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if !entry.media.isEmpty { JournalMediaView(media: entry.media) }
-                }.padding(20).journalScrollContent()
+                }
+                .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
+                .journalScrollContent()
             }
         }
         .sheetSize(520, 520)

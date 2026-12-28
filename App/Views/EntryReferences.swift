@@ -32,12 +32,14 @@ struct EntryReferencePicker: View {
                                                             "试试其他关键词，或用 2026-01 这样的日期查找。"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                HStack {
+                HStack(spacing: JournalStyle.Space.small) {
                     Text(query.isEmpty ? "最近记录" : "搜索结果")
                     JournalCount(value: results.count)
-                }.font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
+                }
+                .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
+                .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
                 ScrollView {
-                    LazyVStack(spacing: JournalStyle.Space.small) {
+                    LazyVStack(spacing: JournalStyle.Space.tight) {
                         ForEach(results, id: \.self) { id in
                             if let item = book.referenceTarget(id) {
                                 ReferenceRow(entry: item, icon: JournalIcon.add) {
@@ -49,10 +51,12 @@ struct EntryReferencePicker: View {
                     }.journalScrollContent()
                 }
                 .id(request)
+                .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
             }
         }
-        .padding(20).sheetSize(480, 490)
+        .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
+        .sheetSize(480, 490)
         .task(id: request) {
             if !request.query.isEmpty {
                 do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
@@ -79,8 +83,8 @@ struct EntryReferenceStrip: View {
             HStack(spacing: JournalStyle.Space.small) {
                 if let first = outgoing.first {
                     Button { open(outgoing.count == 1 ? first : id) } label: {
-                        HStack(spacing: 6) {
-                            Label("引用", systemImage: JournalIcon.reference)
+                        HStack(spacing: JournalStyle.Space.small) {
+                            Label("引用", systemImage: JournalIcon.reference).fixedSize()
                             if outgoing.count == 1 {
                                 Text(verbatim: book.referenceTarget(first).map(referenceSummary) ?? "原记录不可用")
                                     .lineLimit(1).foregroundStyle(Color.quiet)
@@ -88,22 +92,21 @@ struct EntryReferenceStrip: View {
                                 JournalCount(value: outgoing.count, active: true)
                             }
                         }
-                        .padding(.horizontal, 9).frame(minHeight: JournalStyle.tool)
-                        .background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
+                        .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.actionHeight)
                     }
-                    .buttonStyle(.plain).journalHover()
+                    .buttonStyle(JournalActionStyle())
+                    .background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
                     .accessibilityIdentifier("reference.outgoing")
                 }
                 if let first = incoming.first {
                     Button { open(incoming.count == 1 ? first : id) } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: JournalStyle.Space.small) {
                             Label("被引用", systemImage: JournalIcon.backlink)
                             JournalCount(value: incoming.count)
                         }
-                        .fixedSize().padding(.horizontal, 6).frame(minHeight: JournalStyle.tool)
-                        .contentShape(Rectangle())
+                        .fixedSize().padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.actionHeight)
                     }
-                    .buttonStyle(.plain).journalHover().layoutPriority(1)
+                    .buttonStyle(JournalActionStyle()).layoutPriority(1)
                     .accessibilityLabel("被 \(incoming.count) 条日记引用")
                     .accessibilityIdentifier("reference.incoming")
                 }
@@ -156,14 +159,16 @@ struct EntryReferenceReader: View {
                         related("引用", icon: JournalIcon.reference, ids: book.citations(from: current))
                         related("被引用", icon: JournalIcon.backlink, ids: book.citations(to: current))
                     }.journalScrollContent()
-                }.id(current)
+                }
+                .id(current).scrollBounceBehavior(.basedOnSize)
             } else {
                 ContentUnavailableView("原记录不可用", systemImage: JournalIcon.journal,
                                        description: Text("请检查回收站，或等待对应的日记同步到本机。"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(20).sheetSize(540, 500)
+        .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
+        .sheetSize(540, 500)
     }
 
     @ViewBuilder private func related(_ title: String, icon: String, ids: [UUID]) -> some View {
@@ -173,7 +178,8 @@ struct EntryReferenceReader: View {
                 JournalCount(value: ids.count)
             }
             .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
-            .padding(.top, JournalStyle.Space.medium).accessibilityAddTraits(.isHeader)
+            .padding(.top, JournalStyle.Space.small)
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
             ForEach(ids, id: \.self) { id in
                 ReferenceRow(entry: book.referenceTarget(id), icon: JournalIcon.forward) { follow(id) }
             }
@@ -241,15 +247,14 @@ private struct ReferenceRow: View {
                     } else {
                         Text("原记录不可用").font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet)
                     }
-                }
-                Spacer(minLength: 0)
+                }.frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: icon).font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+                    .frame(width: 20).accessibilityHidden(true)
             }
-            .padding(JournalStyle.Space.medium)
-            .journalHover()
-            .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
-            .contentShape(Rectangle())
+            .padding(.horizontal, JournalStyle.Space.small)
+            .padding(.vertical, JournalStyle.Space.small)
+            .frame(minHeight: JournalStyle.rowHeight)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JournalActionStyle())
     }
 }

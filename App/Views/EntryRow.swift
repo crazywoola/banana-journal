@@ -6,7 +6,6 @@ struct EntryRow: View {
     let entry: JournalEntry
     private let browseTopic: ((String) -> Void)?
     @State private var focus = false
-    @State private var hovering = false
     @State private var expanded = false
     @State private var organizing = false
     @State private var insights = false
@@ -37,21 +36,29 @@ struct EntryRow: View {
                 }) { finish() }
             }
         } else {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 9) {
-                    if let mood = entry.mood { Text(mood).font(.system(size: 19)).accessibilityLabel(JournalMood.label(mood)) }
-                    else { Circle().fill(Color.honey).frame(width: 8, height: 8) }
+            VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                HStack(spacing: 0) {
+                    Group {
+                        if let mood = entry.mood {
+                            Text(mood).font(.system(size: 19)).accessibilityLabel(JournalMood.label(mood))
+                        } else {
+                            Circle().fill(Color.honey).frame(width: 8, height: 8).accessibilityHidden(true)
+                        }
+                    }
+                    .frame(width: 24, height: 24)
                     let time = entry.sourceID != nil ? "Logseq" : JournalDate.clock(entry.createdAt)
                     ViewThatFits(in: .horizontal) {
                         if browseTopic != nil {
                             Text(verbatim: "\(entry.day)  ·  \(time)").fixedSize()
                         }
                         Text(verbatim: browseTopic == nil ? time : entry.day)
+                            .lineLimit(1).minimumScaleFactor(0.75)
                     }
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundStyle(Color.quiet)
-                    Spacer(minLength: 0)
-                    controls
+                    .padding(.leading, JournalStyle.Space.small)
+                    Spacer(minLength: JournalStyle.Space.tight)
+                    HStack(spacing: JournalStyle.Space.tight) { controls }.fixedSize()
                 }
                 let isLong = entry.text.utf8.count > 3000 || entry.text.prefix(2000).filter(\.isNewline).count > 14
                 let clipped = !expanded && isLong
@@ -66,16 +73,22 @@ struct EntryRow: View {
                     .simultaneousGesture(TapGesture(count: 2).onEnded { edit() })
                 }
                 if isLong {
-                    Button(expanded ? "收起" : "展开全文") { expanded.toggle() }
-                        .buttonStyle(.plain).foregroundStyle(Color.leaf)
+                    Button { expanded.toggle() } label: {
+                        Text(expanded ? "收起" : "展开全文")
+                            .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.leaf)
+                            .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+                    }
+                    .buttonStyle(JournalActionStyle()).padding(.leading, -JournalStyle.Space.small)
                 }
                 if !entry.media.isEmpty { JournalMediaView(media: entry.media) }
                 if entry.deletedAt == nil { EntryReferenceStrip(id: entry.id, open: openReference) }
             }
-            .padding(.horizontal, JournalStyle.Space.medium).padding(.top, 7).padding(.bottom, 18)
-            .background(hovering ? Color.paper : Color.clear, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline.opacity(0.65)).frame(height: 1) }
-            .onHover { hovering = $0 }
+            // Match the composer's text origin when switching into inline editing.
+            .padding(.horizontal, JournalStyle.Space.regular)
+            .padding(.top, JournalStyle.Space.small).padding(.bottom, JournalStyle.Space.regular)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.hairline.opacity(0.65)).frame(height: 1).allowsHitTesting(false)
+            }
             .contextMenu { actions }
             .sheet(isPresented: $organizing) { OrganizePanel(entry: entry) }
             .sheet(isPresented: $insights) { InsightPanel(entry: entry) }
@@ -97,12 +110,12 @@ struct EntryRow: View {
             Button { book.change(entry.id) { $0.isStarred.toggle() } } label: {
                 Image(systemName: entry.isStarred ? JournalIcon.starred : JournalIcon.star)
                     .foregroundStyle(entry.isStarred ? Color.sunshine : .quiet)
-                    .frame(width: 24, height: 30).contentShape(Rectangle())
-            }.buttonStyle(.plain).font(.system(size: 15))
-                .accessibilityLabel(entry.isStarred ? "取消星标" : "星标")
+                    .frame(width: JournalStyle.tool, height: JournalStyle.tool)
+            }.buttonStyle(JournalActionStyle()).font(.system(size: 15))
+                .help(entry.isStarred ? "取消星标" : "星标").accessibilityLabel(entry.isStarred ? "取消星标" : "星标")
             Menu { actions } label: {
                 JournalMenuIcon(icon: JournalIcon.more)
-            }.quietMenu().accessibilityLabel("更多操作")
+            }.quietMenu().help("更多操作").accessibilityLabel("更多操作")
         } else {
             Button("恢复记录") { book.change(entry.id) { $0.deletedAt = nil } }
                 .buttonStyle(JournalButton(primary: false))

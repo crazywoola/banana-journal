@@ -29,17 +29,58 @@ enum JournalDate {
     }
 }
 
+// Keep pointer state on the rendered label. A style can be inherited by a
+// whole group of buttons, but a hover belongs to exactly one of those buttons.
+private struct ControlSurface: ViewModifier {
+    let base: Color
+    let hover, pressed: Color
+    let isPressed: Bool
+    let radius: CGFloat
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let feedback = isPressed ? pressed : hovering ? hover : .clear
+        content
+            .contentShape(Rectangle())
+            .background {
+                shape.fill(base)
+                    .overlay { shape.fill(enabled ? feedback : .clear) }
+                    .animation(reduceMotion ? nil : JournalStyle.hoverAnimation, value: hovering)
+            }
+            .opacity(enabled ? 1 : 0.5)
+            .onHover { hovering = $0 }
+    }
+}
+
 struct JournalButton: ButtonStyle {
     var primary = true
-    @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
+        let tint = primary ? Color.onPine : .leaf
         configuration.label
             .font(JournalStyle.TypeStyle.action)
-            .foregroundStyle(primary ? Color.onPine : Color.leaf)
+            .foregroundStyle(tint)
             .padding(.horizontal, JournalStyle.Space.regular).frame(minHeight: JournalStyle.actionHeight)
-            .background(primary ? Color.pine : .selection, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
-            .opacity(configuration.isPressed ? 0.7 : (enabled ? 1 : 0.55))
+            .modifier(ControlSurface(base: primary ? .pine : .selection,
+                                     hover: tint.opacity(0.08), pressed: tint.opacity(0.16),
+                                     isPressed: configuration.isPressed, radius: JournalStyle.Radius.button))
+    }
+}
+
+/// A quiet control inherits its label's spacing and foreground color.
+struct JournalActionStyle: ButtonStyle {
+    var selected = false
+    var radius = JournalStyle.Radius.tool
+    var hover = Color.hover
+    var pressed = Color.pressed
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(ControlSurface(base: selected ? .selection : .clear,
+                                                    hover: hover, pressed: pressed,
+                                                    isPressed: configuration.isPressed, radius: radius))
     }
 }
 
@@ -49,12 +90,12 @@ struct ToolButton: View {
     var active = false
     var size: CGFloat = 16
     var action: () -> Void
-    @Environment(\.isEnabled) private var enabled
+
     var body: some View {
         Button(action: action) {
             JournalMenuIcon(icon: icon, size: size, active: active)
         }
-        .buttonStyle(.plain).journalHover().opacity(enabled ? 1 : 0.5)
+        .buttonStyle(JournalActionStyle(selected: active))
         .help(label).accessibilityLabel(label)
     }
 }
@@ -72,8 +113,6 @@ struct JournalMenuIcon: View {
             .font(.system(size: size, weight: .medium))
             .foregroundStyle(active ? Color.leaf : .quiet)
             .frame(width: JournalStyle.tool, height: JournalStyle.tool)
-            .background(active ? Color.selection : .clear,
-                        in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
             .contentShape(Rectangle())
     }
 }
@@ -214,17 +253,17 @@ struct JournalMoodPicker: View {
                                 .foregroundStyle(mood == item.emoji ? Color.leaf : .quiet)
                         }
                         .frame(width: 40, height: 58)
-                        .background(mood == item.emoji ? Color.selection : .clear,
-                                    in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).journalHover().accessibilityLabel(item.name)
+                    .buttonStyle(JournalActionStyle(selected: mood == item.emoji)).accessibilityLabel(item.name)
                     .accessibilityAddTraits(mood == item.emoji ? .isSelected : [])
                 }
             }
             if mood != nil {
-                Button("清除心情") { mood = nil; close() }
-                    .buttonStyle(.plain).font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+                Button { mood = nil; close() } label: {
+                    Text("清除心情").font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+                        .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+                }
+                .buttonStyle(JournalActionStyle())
             }
         }
         .journalPopover()
@@ -243,21 +282,10 @@ struct JournalCount: View {
     }
 }
 
-private struct JournalHover: ViewModifier {
-    @State private var hovering = false
-    @Environment(\.isEnabled) private var enabled
-    let color: Color
-
-    func body(content: Content) -> some View {
-        content.background(hovering && enabled ? color : .clear,
-                           in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
-            .onHover { hovering = $0 }
-    }
-}
-
 extension View {
-    func journalHover(_ color: Color = .selection) -> some View {
-        modifier(JournalHover(color: color))
+    func journalHover(_ color: Color = .hover, selected: Bool = false) -> some View {
+        modifier(ControlSurface(base: selected ? .selection : .clear, hover: color, pressed: .clear,
+                                isPressed: false, radius: JournalStyle.Radius.tool))
     }
 
     func sheetSize(_ width: CGFloat, _ height: CGFloat) -> some View {
@@ -276,8 +304,9 @@ extension View {
             .presentationCompactAdaptation(horizontal: .popover, vertical: compactHeight)
     }
 
-    func quietMenu() -> some View {
-        self.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuOrder(.fixed).journalHover()
+    func quietMenu(selected: Bool = false) -> some View {
+        self.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuOrder(.fixed)
+            .journalHover(selected: selected)
     }
 }
 

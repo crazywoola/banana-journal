@@ -302,6 +302,24 @@ final class JournalUITests: XCTestCase {
     }
 
     @MainActor
+    private func revealTodoControl(_ control: XCUIElement, in app: XCUIApplication) {
+        let sheet = app.descendants(matching: .any)["todo.editor"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        // On a short display the time row can be below the calendar.
+        if !control.waitForExistence(timeout: 1) || !control.isHittable {
+            let scroll = sheet.scrollViews.firstMatch
+            let viewport = scroll.exists ? scroll : sheet
+            if control.exists && control.frame.midY < viewport.frame.minY {
+                viewport.swipeDown()
+            } else {
+                viewport.swipeUp()
+            }
+        }
+        XCTAssertTrue(control.waitForExistence(timeout: 5))
+        XCTAssertTrue(control.isHittable)
+    }
+
+    @MainActor
     func testPendingTodoScheduleAndCompleteInPlace() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -318,12 +336,32 @@ final class JournalUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Water"].exists)
         XCTAssertFalse(app.staticTexts["Sleep"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "todo.complete").count, 2)
-        app.buttons.matching(identifier: "todo.schedule").element(boundBy: 1).tap()
-        app.buttons["todo.today"].tap()
-        app.buttons["todo.save"].tap()
+        let schedules = app.buttons.matching(identifier: "todo.schedule")
         let first = app.buttons.matching(identifier: "todo.complete").firstMatch
+        let tomorrow = app.buttons["todo.tomorrow"]
+        let hasTime = app.switches["todo.has-time"].firstMatch
+        let time = app.descendants(matching: .any)["todo.time"].firstMatch
+        schedules.element(boundBy: 1).tap()
+        revealTodoControl(tomorrow, in: app)
+        tomorrow.tap()
+        revealTodoControl(hasTime, in: app)
+        hasTime.tap()
+        XCTAssertTrue(time.waitForExistence(timeout: 5))
+        app.buttons["todo.save"].tap()
         XCTAssertTrue(first.wait(for: \.label, toEqual: "标为完成，Water", timeout: 5))
-        XCTAssertEqual(app.buttons.matching(identifier: "todo.schedule").firstMatch.value as? String, "今天")
+        XCTAssertTrue((schedules.firstMatch.value as? String)?.contains(":") == true)
+
+        schedules.firstMatch.tap()
+        revealTodoControl(tomorrow, in: app)
+        XCTAssertTrue(tomorrow.isSelected)
+        app.buttons["todo.today"].tap()
+        revealTodoControl(hasTime, in: app)
+        XCTAssertTrue(time.waitForExistence(timeout: 5))
+        hasTime.tap()
+        XCTAssertTrue(time.waitForNonExistence(timeout: 5))
+        app.buttons["todo.save"].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertEqual(schedules.firstMatch.value as? String, "今天")
         app.buttons.matching(identifier: "todo.source").firstMatch.tap()
         XCTAssertTrue(app.staticTexts["关联日记"].waitForExistence(timeout: 5))
         app.buttons["关闭"].firstMatch.tap()
@@ -331,12 +369,53 @@ final class JournalUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Water"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Pack"].exists)
         app.buttons["todo.schedule"].tap()
+        revealTodoControl(app.buttons["todo.clear"], in: app)
         app.buttons["todo.clear"].tap()
         XCTAssertTrue(app.buttons["todo.schedule"].wait(for: \.label, toEqual: "安排日期", timeout: 5))
         first.tap()
         XCTAssertTrue(app.buttons["todo.compose"].waitForExistence(timeout: 5))
         app.buttons["返回日记"].tap()
         XCTAssertEqual(app.buttons.matching(identifier: "标为未完成").count, 3)
+    }
+
+    @MainActor
+    func testTodoMonthChangeAndCancelPreservesMarkdown() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_RUN"] = UUID().uuidString
+        app.launch()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 12))
+        editor.tap()
+        editor.typeText("- [ ] Reserve SCHEDULED: 2099-02-14 09:30")
+        app.buttons["save-entry"].tap()
+        app.buttons["打开侧边栏"].tap()
+        app.buttons["待办事项"].tap()
+        let schedule = app.buttons["todo.schedule"]
+        XCTAssertTrue(schedule.waitForExistence(timeout: 5))
+        schedule.tap()
+        let next = app.buttons["calendar.next"]
+        revealTodoControl(next, in: app)
+        next.tap()
+        let march = app.buttons["calendar.day.2099-03-14"]
+        revealTodoControl(march, in: app)
+        march.tap()
+        app.buttons["todo.save"].tap()
+
+        XCTAssertTrue(schedule.waitForExistence(timeout: 5))
+        schedule.tap()
+        revealTodoControl(march, in: app)
+        XCTAssertTrue(march.isSelected)
+        let tomorrow = app.buttons["todo.tomorrow"]
+        revealTodoControl(tomorrow, in: app)
+        tomorrow.tap()
+        app.buttons["todo.cancel"].tap()
+        XCTAssertTrue(app.buttons["返回日记"].waitForExistence(timeout: 5))
+        app.buttons["返回日记"].tap()
+        XCTAssertTrue(app.buttons["行内编辑"].waitForExistence(timeout: 5))
+        app.buttons["行内编辑"].tap()
+        XCTAssertTrue(app.buttons["save-edit"].waitForExistence(timeout: 5))
+        XCTAssertEqual(editor.value as? String, "- [ ] Reserve SCHEDULED: 2099-03-14 09:30")
     }
 
     @MainActor

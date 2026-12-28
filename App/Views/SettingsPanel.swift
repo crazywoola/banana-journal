@@ -157,7 +157,7 @@ struct SettingsPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: JournalStyle.Space.small) {
                 if page != .home && report == nil {
                     ToolButton(icon: JournalIcon.back, label: "返回设置") {
                         feedback = nil
@@ -168,6 +168,7 @@ struct SettingsPanel: View {
                     }.disabled(busy)
                 }
                 Text(report != nil ? "确认导入" : page.rawValue).font(JournalStyle.TypeStyle.sheetTitle)
+                    .layoutPriority(1)
                     .accessibilityAddTraits(.isHeader)
                 if page == .home && report == nil {
                     Text(verbatim: JournalVersion.display)
@@ -175,26 +176,28 @@ struct SettingsPanel: View {
                         .lineLimit(1).minimumScaleFactor(0.85)
                         .accessibilityIdentifier("settings.version")
                     Spacer(minLength: JournalStyle.Space.tight)
-                    UpdateButton().disabled(busy)
+                    UpdateButton().fixedSize().disabled(busy)
                 } else {
                     Spacer()
                 }
                 ToolButton(icon: JournalIcon.close, label: "关闭") { dismiss() }.disabled(busy)
-            }.padding(.horizontal, 22).padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.Space.medium)
+            }
+            .padding(.horizontal, JournalStyle.sheetInset)
+            .padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.Space.medium)
             if busy {
                 VStack(spacing: JournalStyle.Space.small) {
                     HStack {
                         Text(workTitle)
                         Spacer()
-                        if total > 0 { Text("\(processed) / \(total)").monospacedDigit() }
+                        if total > 0 { Text("\(processed) / \(total)").monospacedDigit().fixedSize() }
                     }.font(.callout)
                     if total > 0 { ProgressView(value: Double(processed), total: Double(total)) }
                     else { ProgressView().progressViewStyle(.linear) }
-                }.padding(.horizontal, JournalStyle.Space.large).padding(.bottom, JournalStyle.Space.medium)
+                }.padding(.horizontal, JournalStyle.sheetInset).padding(.bottom, JournalStyle.Space.medium)
             }
             settingsScroll {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
-                    if let errorText { Text(errorText).foregroundStyle(.red) }
+                    if let errorText { Text(errorText).foregroundStyle(Color.destructive) }
                     if let feedback { Text(feedback).foregroundStyle(Color.leaf) }
                     if let report { review(report) }
                     else {
@@ -206,16 +209,17 @@ struct SettingsPanel: View {
                         case .backup:
                             syncOptions
                         case .files:
-                            section {
+                            actionGroup {
                                 #if os(macOS)
-                                action("在访达中打开日记", JournalIcon.folder) {
+                                settingRow("在访达中打开日记", JournalIcon.folder) {
                                     errorText = book.revealJournalFolder()
                                 }
-                                Divider()
+                                rowDivider
                                 #else
                                 Text("在「文件 → 我的 iPhone 或 iPad → 蕉记 → Journals」打开日记。")
+                                    .padding(JournalStyle.Space.small)
                                 #endif
-                                action("重新读取 Markdown", JournalIcon.refresh) {
+                                settingRow("重新读取 Markdown", JournalIcon.refresh) {
                                     feedback = nil
                                     errorText = nil
                                     if book.refreshFiles() { feedback = "已读取最新日记。" }
@@ -223,15 +227,15 @@ struct SettingsPanel: View {
                                 }.disabled(book.syncing)
                             }
                             Text("每天一份 Markdown。外部编辑时请保留记录之间的注释。").font(.callout)
-                            section {
-                                action("导出整库 ZIP", JournalIcon.archive) { prepareBackup() }
-                                Divider()
-                                action("从解压的整库文件夹恢复", JournalIcon.folder) { pick(.library) }
+                            actionGroup {
+                                settingRow("导出整库 ZIP", JournalIcon.archive) { prepareBackup() }
+                                rowDivider
+                                settingRow("从解压的整库文件夹恢复", JournalIcon.folder) { pick(.library) }
                             }.disabled(book.syncing || book.readOnly)
                             Text("ZIP 未加密，包含 Markdown 原文、JSON、SQLite、图片和视频、回收站，以及已连接 iCloud 的本机历史备份。不含草稿和密钥。请保存在私人位置。").font(.callout)
                             Text("恢复时先解压，选择包含 BananaJournal.json 的文件夹。确认后合并到本机，原文件夹保持不变。").font(.callout)
-                            section {
-                                action("从旧版 JSON 备份恢复", JournalIcon.history) { pick(.backup) }
+                            actionGroup {
+                                settingRow("从旧版 JSON 备份恢复", JournalIcon.history) { pick(.backup) }
                             }.disabled(book.syncing || book.readOnly)
                         case .database:
                             section { databaseControls }
@@ -239,7 +243,8 @@ struct SettingsPanel: View {
                     }
                 }
                 .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet).lineSpacing(4)
-                .padding(.horizontal, 22).padding(.bottom, JournalStyle.Space.regular).disabled(busy).journalScrollContent()
+                .padding(.horizontal, JournalStyle.sheetInset).padding(.bottom, JournalStyle.Space.regular)
+                .disabled(busy).journalScrollContent()
             }
             .id(report == nil ? page.rawValue : "确认导入")
             .scrollBounceBehavior(.basedOnSize)
@@ -342,13 +347,17 @@ struct SettingsPanel: View {
     }
 
     private func settingsGroup<Content: View>(_ title: String, @ViewBuilder rows: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
             groupTitle(title)
-            VStack(spacing: 0) { rows() }
-                .padding(.horizontal, JournalStyle.Space.small)
-                .padding(.vertical, JournalStyle.Space.tight)
-                .paperSurface(radius: JournalStyle.Radius.button)
+            actionGroup(rows)
         }
+    }
+
+    private func actionGroup<Content: View>(@ViewBuilder _ rows: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) { rows() }
+            .padding(.horizontal, JournalStyle.Space.small)
+            .padding(.vertical, JournalStyle.Space.tight)
+            .paperSurface(radius: JournalStyle.Radius.button)
     }
 
     private var rowDivider: some View {
@@ -361,6 +370,7 @@ struct SettingsPanel: View {
                 .foregroundStyle(destructive ? Color.destructive : .leaf)
             Text(verbatim: title).font(JournalStyle.TypeStyle.body)
                 .foregroundStyle(destructive ? Color.destructive : .ink)
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -374,14 +384,15 @@ struct SettingsPanel: View {
                 if !detail.isEmpty {
                     Text(verbatim: detail).font(JournalStyle.TypeStyle.caption)
                         .foregroundStyle(warning ? Color.caution : .quiet)
-                        .lineLimit(1).minimumScaleFactor(0.85)
+                        .lineLimit(2).minimumScaleFactor(0.9).multilineTextAlignment(.trailing)
                 }
                 Image(systemName: JournalIcon.forward).font(JournalStyle.menuChevron).foregroundStyle(Color.hint)
             }
             .frame(minHeight: JournalStyle.rowHeight)
             .padding(.horizontal, JournalStyle.Space.small).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).journalHover(destructive ? .destructive.opacity(0.06) : .panel)
+        .buttonStyle(JournalActionStyle(hover: destructive ? .destructive.opacity(0.08) : .hover,
+                                        pressed: destructive ? .destructive.opacity(0.15) : .pressed))
         .accessibilityLabel(title).accessibilityValue(detail)
     }
 
@@ -394,9 +405,7 @@ struct SettingsPanel: View {
                 .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
             Text("永久清除本机日记、草稿、蕉记管理的图片和视频、标签、双链、SQLite 和索引，恢复默认设置并返回首次引导。此操作无法撤销。")
             if !book.entries.isEmpty && !book.readOnly {
-                Button { prepareBackup() } label: {
-                    Label("先导出整库 ZIP", systemImage: JournalIcon.exportFile)
-                }.buttonStyle(.plain).foregroundStyle(Color.leaf)
+                action("先导出整库 ZIP", JournalIcon.exportFile) { prepareBackup() }
                 Text("未加密，含回收站、媒体与可用的本机历史备份，不含草稿和密钥。").font(.caption)
             }
         }
@@ -457,7 +466,7 @@ struct SettingsPanel: View {
         if book.indexing {
             HStack { ProgressView().controlSize(.small); Text("正在建立全文索引…") }
         } else if book.indexIssue {
-            Text("索引不可用，当前直接检索正文。请尝试重建索引。").foregroundStyle(.orange)
+            Text("索引不可用，当前直接检索正文。请尝试重建索引。").foregroundStyle(Color.caution)
         } else if !book.readOnly {
             Text("已索引 \(book.entries.count) 条记录，包含回收站。修改 Markdown 后可在此重新建立全文索引。")
         }
@@ -495,12 +504,17 @@ struct SettingsPanel: View {
             CloudFolderPicker()
         } else {
             if book.syncing { Label("正在合并日记…", systemImage: JournalIcon.rebuild) }
-            else if let issue = book.syncIssue { Text(issue).foregroundStyle(.orange) }
+            else if let issue = book.syncIssue { Text(issue).foregroundStyle(Color.caution) }
             else if let last = book.lastSync { Text("上次写入  " + last.formatted(date: .abbreviated, time: .shortened)) }
             HStack {
                 Button("立即同步") { book.sync() }.buttonStyle(JournalButton())
                 Spacer()
-                Button("停止同步", role: .destructive) { disconnecting = true }.buttonStyle(.plain)
+                Button(role: .destructive) { disconnecting = true } label: {
+                    Text("停止同步").font(JournalStyle.TypeStyle.action).foregroundStyle(Color.destructive)
+                        .padding(.horizontal, JournalStyle.Space.small)
+                        .frame(minHeight: JournalStyle.actionHeight).contentShape(Rectangle())
+                }
+                .buttonStyle(JournalActionStyle(hover: .destructive.opacity(0.08), pressed: .destructive.opacity(0.15)))
             }.disabled(book.syncing)
         }
         Divider()
@@ -512,7 +526,7 @@ struct SettingsPanel: View {
     private func review(_ value: ImportReview) -> some View {
         let additions = value.items.filter { value.earlier[$0.id] == nil }
         let selected = value.transfer?.selected(includeUpdates: acceptEdits) ?? (acceptEdits ? value.items : additions)
-        return LazyVStack(alignment: .leading, spacing: 14) {
+        return LazyVStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
             Text(value.summary).font(.headline).foregroundStyle(Color.ink)
             if !value.repairs.isEmpty {
                 Text("将为已有记录补回 \(value.repairs.reduce(0) { $0 + $1.media.count }) 个缺失的媒体原件。")
@@ -523,7 +537,7 @@ struct SettingsPanel: View {
                 Text(value.transfer != nil ? "将按记录编号合并。请核对正文和回收站状态，关闭此选项可只导入新增记录。" : "同名笔记库或同一天的块顺序变化可能影响匹配。请核对下方原文与来源，关闭此选项可只导入新增记录。")
             }
             if !value.warnings.isEmpty {
-                Text(value.warnings.prefix(8).joined(separator: "\n")).foregroundStyle(.orange)
+                Text(value.warnings.prefix(8).joined(separator: "\n")).foregroundStyle(Color.caution)
                 if value.warnings.count > 8 { Text("还有 \(value.warnings.count - 8) 个问题。") }
             }
             if selected.contains(where: { !$0.media.isEmpty }) && value.library == nil {
@@ -548,30 +562,40 @@ struct SettingsPanel: View {
                 }.buttonStyle(JournalButton()).disabled(selected.isEmpty && value.repairs.isEmpty)
             }
             ForEach(value.items.filter { value.earlier[$0.id] != nil }) { item in
-                Divider()
-                Text(item.day + (item.deletedAt == nil ? " · 更新" : " · 移至回收站")).font(.caption)
-                Text("原文").font(.caption.bold())
-                Text(verbatim: value.earlier[item.id] ?? "")
-                Text("来源").font(.caption.bold()).foregroundStyle(Color.leaf)
-                Text(verbatim: item.markdownWithMedia).foregroundStyle(Color.ink)
+                reviewRow(item.day + (item.deletedAt == nil ? " · 更新" : " · 移至回收站")) {
+                    Text("原文").font(JournalStyle.TypeStyle.caption)
+                    Text(verbatim: value.earlier[item.id] ?? "")
+                    Text("来源").font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.leaf)
+                        .padding(.top, JournalStyle.Space.tight)
+                    Text(verbatim: item.markdownWithMedia).foregroundStyle(Color.ink)
+                }
             }
             ForEach(value.transfer?.conflictCopies ?? []) { item in
-                Divider()
-                Text(item.day + " · 同时保留的副本" + (item.deletedAt == nil ? "" : " · 回收站")).font(.caption)
-                Text(verbatim: item.markdownWithMedia)
+                reviewRow(item.day + " · 同时保留的副本" + (item.deletedAt == nil ? "" : " · 回收站")) {
+                    Text(verbatim: item.markdownWithMedia)
+                }
             }
             if additions.count > 25 { Text("仅预览前 25 条新增记录。").font(.caption) }
             ForEach(additions.prefix(25)) { item in
-                Divider()
-                Text(item.day + (item.deletedAt == nil ? "" : " · 回收站")).font(.caption)
-                Text(verbatim: String(item.markdownWithMedia.prefix(160))).foregroundStyle(Color.ink).lineLimit(3)
+                reviewRow(item.day + (item.deletedAt == nil ? "" : " · 回收站")) {
+                    Text(verbatim: String(item.markdownWithMedia.prefix(160))).foregroundStyle(Color.ink).lineLimit(3)
+                }
             }
         }
     }
 
+    private func reviewRow<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+            Divider()
+            Text(verbatim: title).font(JournalStyle.TypeStyle.label).monospacedDigit()
+                .foregroundStyle(Color.quiet).accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+
     private func section<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) { content() }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 13).padding(.horizontal, JournalStyle.Space.regular)
+        VStack(alignment: .leading, spacing: JournalStyle.Space.medium) { content() }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(JournalStyle.Space.regular)
             .paperSurface(radius: JournalStyle.Radius.card)
     }
 
@@ -703,6 +727,7 @@ private struct AppearanceChoice: View {
     let option: JournalAppearance
     @Binding var selection: JournalAppearance
     @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
     private var selected: Bool { option == selection }
 
     var body: some View {
@@ -725,7 +750,8 @@ private struct AppearanceChoice: View {
                 .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.tool).strokeBorder(Color.hairline))
                 .padding(3)
                 .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.button)
-                    .strokeBorder(selected ? Color.leaf : hovering ? .hint : .clear, lineWidth: selected ? 2 : 1))
+                    .strokeBorder(selected ? Color.leaf : hovering && enabled ? .leaf.opacity(0.5) : .clear,
+                                  lineWidth: selected ? 2 : 1))
                 .overlay(alignment: .topTrailing) {
                     if selected {
                         Image(systemName: JournalIcon.success).font(.system(size: 15, weight: .semibold))

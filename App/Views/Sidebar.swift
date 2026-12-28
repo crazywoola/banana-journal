@@ -7,6 +7,8 @@ struct Sidebar: View {
     @State private var calendarOpen = false
     @AppStorage("topicsOpen") private var topicsOpen = true
     private static let topicBatchSize = 12
+    private static let iconWidth: CGFloat = 19
+    private static let toolInset: CGFloat = 6
     @State private var topicLimit = Sidebar.topicBatchSize
 
     private var compact: Bool {
@@ -20,7 +22,8 @@ struct Sidebar: View {
     private var journalSelected: Bool {
         guard book.activePage == .journal else { return false }
         switch book.feed {
-        case .day, .topic: return compact
+        case .day: return compact && !book.frequentTopics.isEmpty
+        case .topic: return compact
         default: return book.feed == .all
         }
     }
@@ -35,7 +38,10 @@ struct Sidebar: View {
                 if compact {
                     // Fit every destination even at the Mac window's 535 pt
                     // minimum height. A scroller would shift the icons off axis.
-                    VStack(spacing: JournalStyle.compactRowSpacing) { destinations }
+                    VStack(spacing: JournalStyle.compactRowSpacing) {
+                        destinations
+                        if book.frequentTopics.isEmpty { calendarButton }
+                    }
                     Spacer(minLength: 0)
                 } else {
                     navigation
@@ -54,14 +60,30 @@ struct Sidebar: View {
         .frame(width: compact ? JournalStyle.compactSidebar : JournalStyle.sidebar)
         .overlay(alignment: .trailing) { Color.hairline.frame(width: 1) }
         #else
-        .padding(.top, 20)
+        .padding(.top, JournalStyle.sheetInset)
         #endif
         .background(Color.panel.ignoresSafeArea())
     }
 
     private var navigation: some View {
         ViewThatFits(in: .vertical) {
-            if !book.frequentTopics.isEmpty {
+            if book.frequentTopics.isEmpty {
+                // Leave room for a six-week month, so browsing never changes
+                // the layout or obscures the last week behind the footer.
+                VStack(spacing: 0) {
+                    destinations
+                    separator
+                    CalendarPanel { book.select(.day($0)) }
+                        .frame(height: calendarHeight, alignment: .top)
+                        .padding(.bottom, JournalStyle.Space.tight)
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                VStack(spacing: 0) {
+                    destinations
+                    calendarButton
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+            } else {
                 // Keep navigation in reach while browsing long titles. Short
                 // windows use one scroller for both sections instead.
                 VStack(alignment: .leading, spacing: 2) {
@@ -69,26 +91,44 @@ struct Sidebar: View {
                     separator
                     topicHeader
                     let room = JournalStyle.rowHeight * 3
-                    ScrollView { topicRows.padding(.bottom, JournalStyle.Space.tight) }
+                    ScrollView { topicRows }
+                        .padding(.bottom, JournalStyle.Space.tight)
                         .frame(minHeight: room, idealHeight: room, maxHeight: .infinity)
                 }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     destinations
-                    separator
                     if book.frequentTopics.isEmpty {
-                        CalendarPanel { book.select(.day($0)) }
+                        calendarButton
                     } else {
+                        separator
                         topicHeader
                         topicRows
                     }
                 }
-                .padding(.bottom, JournalStyle.Space.tight)
             }
+            .padding(.bottom, JournalStyle.Space.tight)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.never)
+    }
+
+    private var calendarHeight: CGFloat {
+        let metrics = JournalStyle.CalendarMetrics.inline
+        return JournalStyle.tool + JournalStyle.Space.small + metrics.diameter
+            + JournalStyle.Space.tight + 6 * metrics.rowHeight
+    }
+
+    private var calendarButton: some View {
+        row(JournalIcon.calendar, "日历", selected: book.activePage == .journal && book.feed.day != nil) {
+            calendarOpen.toggle()
+        }
+        .accessibilityIdentifier("sidebar.calendar")
+        .accessibilityHint("展开日历，按日期查看记录")
+        .popover(isPresented: $calendarOpen, arrowEdge: .leading) {
+            JournalCalendarPopover(isPresented: $calendarOpen)
+        }
     }
 
     @ViewBuilder private var destinations: some View {
@@ -124,7 +164,7 @@ struct Sidebar: View {
             #endif
         }
         .frame(height: 36)
-        .padding(.horizontal, compact ? 0 : 6)
+        .padding(.horizontal, compact ? 0 : Self.toolInset)
         .padding(.bottom, compact ? JournalStyle.Space.small : JournalStyle.Space.regular)
     }
 
@@ -160,9 +200,11 @@ struct Sidebar: View {
                     Image(systemName: topicsOpen ? JournalIcon.expand : JournalIcon.forward)
                         .font(JournalStyle.menuChevron)
                     Spacer()
-                }.frame(height: 30).contentShape(Rectangle())
+                }
+                .padding(.leading, JournalStyle.Space.medium)
+                .frame(minHeight: JournalStyle.tool)
             }
-            .buttonStyle(.plain).foregroundStyle(Color.quiet)
+            .buttonStyle(JournalActionStyle()).foregroundStyle(Color.quiet)
             .accessibilityValue(topicsOpen ? "已展开" : "已收起")
             ToolButton(icon: JournalIcon.calendar, label: calendarOpen ? "收起日历" : "展开日历",
                        active: calendarOpen, size: 15) { calendarOpen.toggle() }
@@ -170,7 +212,7 @@ struct Sidebar: View {
                 .popover(isPresented: $calendarOpen, arrowEdge: .leading) {
                     JournalCalendarPopover(isPresented: $calendarOpen)
                 }
-        }.padding(.leading, JournalStyle.Space.medium).padding(.trailing, 5)
+        }.padding(.trailing, Self.toolInset)
     }
 
     @ViewBuilder private var topicRows: some View {
@@ -207,15 +249,17 @@ struct Sidebar: View {
                 Button { book.showSettings = true } label: {
                     HStack(spacing: JournalStyle.Space.small) {
                         if book.syncIssue == nil && (book.indexing || book.syncing) {
-                            ProgressView().controlSize(.small).frame(width: 20)
+                            ProgressView().controlSize(.small).frame(width: Self.iconWidth)
                         } else {
                             Image(systemName: book.syncIssue != nil ? JournalIcon.cloudAlert :
                                     book.mode == .local ? JournalIcon.local : JournalIcon.cloudBackup)
-                                .font(.system(size: 16)).foregroundStyle(book.syncIssue == nil ? Color.quiet : .orange)
+                                .font(.system(size: 16)).frame(width: Self.iconWidth)
+                                .foregroundStyle(book.syncIssue == nil ? Color.quiet : .orange)
                         }
                         Text(syncStatus).font(JournalStyle.TypeStyle.label)
                     }
-                }.buttonStyle(.plain).help("查看存储与同步设置")
+                    .padding(.horizontal, JournalStyle.Space.medium).frame(minHeight: JournalStyle.tool)
+                }.buttonStyle(JournalActionStyle()).help("查看存储与同步设置")
                 Spacer()
             }
             ToolButton(icon: JournalIcon.settings, label: "设置与导入") { book.showSettings = true }
@@ -225,7 +269,7 @@ struct Sidebar: View {
                         Circle().fill(.orange).frame(width: 6, height: 6).padding(2).allowsHitTesting(false)
                     }
                 }
-        }.padding(.leading, compact ? 0 : 10).foregroundStyle(Color.quiet)
+        }.padding(.trailing, compact ? 0 : Self.toolInset).foregroundStyle(Color.quiet)
     }
 
     private var separator: some View {
@@ -243,11 +287,18 @@ struct Sidebar: View {
 
     private func row(_ icon: String, _ name: String, selected: Bool = false,
                      count: Int? = nil, wraps: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(alignment: wraps ? .firstTextBaseline : .center,
-                   spacing: wraps ? JournalStyle.Space.small : JournalStyle.Space.medium) {
+        let height = compact ? JournalStyle.compactRowHeight : JournalStyle.rowHeight
+        #if os(macOS)
+        // Leave the topic header and calendar reachable even at 535 pt.
+        // Only navigation rows compress. Multiline titles keep their height.
+        let minimum = wraps ? height : JournalStyle.tool - JournalStyle.Space.tight
+        #else
+        let minimum = height
+        #endif
+        return Button(action: action) {
+            HStack(alignment: wraps ? .firstTextBaseline : .center, spacing: JournalStyle.Space.small) {
                 Image(systemName: icon).font(.system(size: compact ? 17 : 16, weight: .medium))
-                    .frame(width: 19).foregroundStyle(selected ? Color.leaf : Color.quiet)
+                    .frame(width: Self.iconWidth).foregroundStyle(selected ? Color.leaf : Color.quiet)
                 if !compact {
                     Text(verbatim: name).font(.system(size: 14, weight: selected ? .semibold : .regular))
                         .lineLimit(wraps ? nil : 1)
@@ -262,12 +313,11 @@ struct Sidebar: View {
             }
             .padding(.vertical, wraps ? JournalStyle.Space.small : 0)
             .padding(.horizontal, compact ? 0 : JournalStyle.Space.medium)
-            .frame(maxWidth: .infinity, minHeight: compact ? JournalStyle.compactRowHeight : JournalStyle.rowHeight)
+            .frame(maxWidth: .infinity, minHeight: minimum, idealHeight: wraps ? nil : minimum,
+                   maxHeight: wraps ? nil : height)
             .foregroundStyle(selected ? Color.leaf : .ink)
-            .background(selected ? Color.selection : .clear, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).journalHover(.paper).help(name)
+        .buttonStyle(JournalActionStyle(selected: selected)).help(name)
         .accessibilityLabel(name)
         .accessibilityValue(count.map(String.init) ?? "")
         .accessibilityAddTraits(selected ? .isSelected : [])

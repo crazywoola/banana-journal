@@ -45,6 +45,8 @@ struct Composer: View {
 
     private var empty: Bool { media.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var enabled: Bool { !empty && !composing && !book.readOnly && book.mediaImports == 0 }
+    // Align the outer glyphs with the text while retaining their full hit targets.
+    private var toolInset: CGFloat { (JournalStyle.tool - 20) / 2 }
     private var selectedDay: String { book.feed.day ?? book.today }
     private var otherDraftDay: String? {
         guard !editing, let day = book.draft.day, day != selectedDay else { return nil }
@@ -102,9 +104,9 @@ struct Composer: View {
                 }
             }.frame(height: writing ? nil : inputHeight)
                 .frame(maxHeight: writing ? .infinity : nil)
-                .padding(.trailing, showFocusButton && !preview ? 33 : 0)
+                .padding(.trailing, showFocusButton && !preview ? JournalStyle.tool - toolInset + JournalStyle.Space.small : 0)
                 .overlay(alignment: .topTrailing) {
-                    if showFocusButton && !preview { focusButton.offset(x: 5, y: -6) }
+                    if showFocusButton && !preview { focusButton.offset(x: toolInset, y: -toolInset) }
                 }
             if !preview && !media.isEmpty {
                 JournalMediaView(media: media, onRemove: attachments.remove)
@@ -119,7 +121,7 @@ struct Composer: View {
                         else { Image(systemName: JournalIcon.mood).font(.system(size: 18)).foregroundStyle(Color.quiet) }
                     }.frame(width: JournalStyle.tool, height: JournalStyle.tool).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).journalHover().help("选择心情").accessibilityLabel("选择心情")
+                .buttonStyle(JournalActionStyle(selected: showingMoods)).help("选择心情").accessibilityLabel("选择心情")
                 .popover(isPresented: $showingMoods, arrowEdge: .bottom) {
                     JournalMoodPicker(mood: $mood) { showingMoods = false }
                 }
@@ -130,8 +132,11 @@ struct Composer: View {
                 }
                 Spacer(minLength: 1)
                 if let cancel, !writing {
-                    Button("取消", action: cancel).buttonStyle(.plain).foregroundStyle(Color.quiet)
-                        .font(JournalStyle.TypeStyle.body).fixedSize().padding(.trailing, 6)
+                    Button(action: cancel) {
+                        Text("取消").font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet)
+                            .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+                    }
+                    .buttonStyle(JournalActionStyle()).fixedSize().padding(.trailing, JournalStyle.Space.tight)
                         .disabled(book.mediaImports > 0)
                 }
                 Button {
@@ -147,7 +152,7 @@ struct Composer: View {
                 .disabled(!enabled)
                 .accessibilityIdentifier(editing ? "save-edit" : "save-entry")
                 .help("⌘ ↩ 保存，回车换行")
-            }.padding(.leading, -5)
+            }.padding(.leading, -toolInset)
         }
         .padding(.horizontal, writing ? 4 : JournalStyle.Space.regular)
         #if os(macOS)
@@ -189,10 +194,14 @@ struct Composer: View {
     private func draftDate(_ day: String) -> some View {
         HStack(spacing: JournalStyle.Space.small) {
             Text("将记入 \(day)").foregroundStyle(Color.quiet)
-            Button(selectedDay == book.today ? "改为今天" : "改为 \(selectedDay)") {
+            Button {
                 book.draft.day = selectedDay
+            } label: {
+                Text(selectedDay == book.today ? "改为今天" : "改为 \(selectedDay)")
+                    .foregroundStyle(Color.leaf).lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
             }
-            .buttonStyle(.plain).foregroundStyle(Color.leaf)
+            .buttonStyle(JournalActionStyle())
             .disabled(composing).accessibilityIdentifier("draft.change-day")
         }
         .font(JournalStyle.TypeStyle.label).monospacedDigit().frame(minHeight: JournalStyle.tool)
@@ -207,7 +216,13 @@ struct Composer: View {
     }
 
     private func editingTools(compact: Bool, narrow: Bool = false) -> some View {
-        HStack(spacing: 2) {
+        #if os(iOS)
+        let showKeyboard = focused && !writing && !preview
+        #else
+        let showKeyboard = false
+        #endif
+        let previewInMenu = narrow && showKeyboard
+        return HStack(spacing: 2) {
             if !preview {
                 attachments.button.disabled(composing)
                 if !compact {
@@ -225,27 +240,23 @@ struct Composer: View {
                         Button("插入双链 [[主题]]", systemImage: JournalIcon.link) { insertion = "[[" }
                         if narrow {
                             Button("引用日记", systemImage: JournalIcon.reference) { pickingReference = true }
+                        }
+                        if previewInMenu {
                             Button("预览 Markdown", systemImage: JournalIcon.preview) {
                                 preview = true
                                 focused = false
                             }.disabled(empty)
                         }
                         Button("Markdown 样式", systemImage: JournalIcon.format) { formatting.toggle() }
-                        #if os(iOS)
-                        if focused && narrow && !writing {
-                            Button("收起键盘", systemImage: JournalIcon.keyboard) { focused = false }
-                                .disabled(composing)
-                        }
-                        #endif
                     } label: { JournalMenuIcon(icon: JournalIcon.more, active: formatting) }
-                    .quietMenu().accessibilityLabel("更多编辑工具").disabled(composing)
+                    .quietMenu(selected: formatting).accessibilityLabel("更多编辑工具").disabled(composing)
                 } else {
                     ToolButton(icon: JournalIcon.format, label: "Markdown 样式", active: formatting) {
                         formatting.toggle()
                     }
                 }
             }
-            if !narrow || preview {
+            if !previewInMenu {
                 ToolButton(icon: preview ? JournalIcon.edit : JournalIcon.preview, label: preview ? "继续编辑" : "预览 Markdown",
                            active: preview) {
                     preview.toggle()
@@ -253,11 +264,9 @@ struct Composer: View {
                 }.disabled(composing || (empty && !preview))
             }
             if preview && showFocusButton { focusButton }
-            #if os(iOS)
-            if !narrow && focused && !writing && !preview {
+            if showKeyboard {
                 ToolButton(icon: JournalIcon.keyboard, label: "收起键盘") { focused = false }.disabled(composing)
             }
-            #endif
         }.fixedSize()
     }
 
@@ -271,8 +280,9 @@ struct Composer: View {
             Button { book.toggleWriting() } label: {
                 Label("返回", systemImage: JournalIcon.back)
                     .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.leaf)
+                    .padding(.horizontal, JournalStyle.Space.tight)
                     .frame(minHeight: JournalStyle.actionHeight).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("退出专注写作").help("退出专注写作")
+            }.buttonStyle(JournalActionStyle()).accessibilityLabel("退出专注写作").help("退出专注写作")
                 .disabled(composing || book.mediaImports > 0)
             Spacer(minLength: 2)
             Text("\(text.count) 字").monospacedDigit().font(JournalStyle.TypeStyle.label)
@@ -328,13 +338,21 @@ struct Composer: View {
 
 private struct CaptureButtonStyle: ButtonStyle {
     let enabled: Bool
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
+        let emphasis: Double = configuration.isPressed ? 0.14 : (enabled && hovering ? 0.07 : 0)
         configuration.label
             .font(JournalStyle.TypeStyle.action)
             .foregroundStyle(Color.onHoney)
             .padding(.horizontal, 14).frame(height: JournalStyle.actionHeight)
-            .background(Color.honey.opacity(enabled ? 1 : 0.72), in: Capsule())
+            .background {
+                Capsule().fill(Color.honey.opacity(enabled ? 1 : 0.72))
+                    .overlay { Capsule().fill(Color.onHoney.opacity(emphasis)) }
+                    .animation(reduceMotion ? nil : JournalStyle.hoverAnimation, value: emphasis)
+            }
             .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .onHover { hovering = $0 }
     }
 }

@@ -167,6 +167,28 @@ struct JournalMediaThumbnail: View {
     }
 }
 
+/// Opaque photos hide the standard action background. Draw feedback over the
+/// image, leaving a selected cover or filmstrip item's outline in place.
+struct MediaThumbnailStyle: ButtonStyle {
+    var radius = JournalStyle.Radius.tool
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        configuration.label
+            .contentShape(shape)
+            .overlay {
+                shape.fill(enabled && configuration.isPressed ? Color.pressed : .clear)
+                    .overlay(shape.strokeBorder(enabled && hovering ? Color.leaf.opacity(0.55) : .clear, lineWidth: 2))
+                    .animation(reduceMotion ? nil : JournalStyle.hoverAnimation, value: hovering)
+                    .allowsHitTesting(false)
+            }
+            .onHover { hovering = $0 }
+    }
+}
+
 struct JournalMediaView: View {
     let media: [JournalMedia]
     var onRemove: ((Int) -> Void)?
@@ -275,9 +297,8 @@ struct JournalMediaView: View {
                 }
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(Color.hairline.opacity(0.5)).allowsHitTesting(false))
-                .contentShape(shape)
         }
-        .buttonStyle(.plain).help(label)
+        .buttonStyle(MediaThumbnailStyle(radius: JournalStyle.Radius.button)).help(label)
         .accessibilityLabel(label)
         .accessibilityIdentifier("media.open.\(index)")
     }
@@ -288,7 +309,11 @@ struct JournalMediaView: View {
             Image(systemName: JournalIcon.close)
                 .font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
                 .frame(width: 22, height: 22).background(.black.opacity(0.62), in: Circle())
-                .padding(5).frame(width: 44, height: 44, alignment: .topTrailing)
+                .padding(5)
+                .journalHover(.white.opacity(0.28)).clipShape(Circle())
+                #if os(iOS)
+                .frame(width: 44, height: 44, alignment: .topTrailing)
+                #endif
                 .contentShape(Circle())
         }
         .buttonStyle(.plain).help(label)
@@ -317,22 +342,19 @@ private struct MediaViewer: View {
                 HStack(spacing: JournalStyle.Space.tight) {
                     Text("\(index + 1) / \(media.count)")
                         .font(JournalStyle.TypeStyle.action.monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.7)
                         .accessibilityLabel("第 \(index + 1) 项，共 \(media.count) 项")
                     Spacer(minLength: 4)
                     if !current.isVideo {
-                        control(JournalIcon.smaller, "缩小照片", "zoomOut") { zoom = max(1, zoom / 2) }
-                            .disabled(zoom <= 1)
-                        control(JournalIcon.larger, "放大照片", "zoomIn") { zoom = min(5, zoom * 2) }
-                            .disabled(zoom >= 5)
+                        control(JournalIcon.smaller, "缩小照片", "zoomOut", disabled: zoom <= 1) { zoom = max(1, zoom / 2) }
+                        control(JournalIcon.larger, "放大照片", "zoomIn", disabled: zoom >= 5) { zoom = min(5, zoom * 2) }
                     }
                     if media.count > 1 {
-                        control(JournalIcon.back, "上一项", "previous") { select(index - 1) }
-                            .disabled(index == 0)
+                        control(JournalIcon.back, "上一项", "previous", disabled: index == 0) { select(index - 1) }
                             #if os(macOS)
                             .keyboardShortcut(.leftArrow, modifiers: [])
                             #endif
-                        control(JournalIcon.forward, "下一项", "next") { select(index + 1) }
-                            .disabled(index == media.count - 1)
+                        control(JournalIcon.forward, "下一项", "next", disabled: index == media.count - 1) { select(index + 1) }
                             #if os(macOS)
                             .keyboardShortcut(.rightArrow, modifiers: [])
                             #endif
@@ -397,7 +419,7 @@ private struct MediaViewer: View {
                                 .padding(3)
                                 .overlay(shape.strokeBorder(selected ? Color.leaf : .clear, lineWidth: 2))
                         }
-                        .buttonStyle(.plain).id(slot)
+                        .buttonStyle(MediaThumbnailStyle()).id(slot)
                         .accessibilityLabel("\(media[slot].isVideo ? "视频" : "照片") \(slot + 1)")
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
@@ -412,14 +434,15 @@ private struct MediaViewer: View {
         .padding(.bottom, JournalStyle.Space.medium)
     }
 
-    private func control(_ icon: String, _ title: String, _ id: String, action: @escaping () -> Void) -> some View {
+    private func control(_ icon: String, _ title: String, _ id: String,
+                         disabled: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .medium))
                 .frame(width: JournalStyle.rowHeight, height: JournalStyle.rowHeight)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).journalHover().help(title)
+        .buttonStyle(JournalActionStyle()).disabled(disabled).opacity(disabled ? 0.5 : 1).help(title)
         .accessibilityLabel(title).accessibilityIdentifier("media." + id)
     }
 

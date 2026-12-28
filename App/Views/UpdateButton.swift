@@ -25,8 +25,7 @@ struct UpdateButton: View {
 
     var body: some View {
         control
-            .buttonStyle(.plain)
-            .journalHover()
+            .buttonStyle(JournalActionStyle())
             .accessibilityIdentifier("settings.check-updates")
     }
 

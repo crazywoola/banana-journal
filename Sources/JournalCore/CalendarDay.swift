@@ -24,11 +24,19 @@ public enum CalendarDay {
         return date
     }
 
-    public static func monthGrid(containing date: Date) -> [Date?] {
+    public static func monthGrid(containing date: Date, includeAdjacentDays: Bool = false) -> [Date?] {
         let cal = calendar
         guard let start = cal.dateInterval(of: .month, for: date)?.start,
               let range = cal.range(of: .day, in: .month, for: start) else { return [] }
         let offset = (cal.component(.weekday, from: start) - cal.firstWeekday + 7) % 7
+        if includeAdjacentDays {
+            // A stable six-week grid keeps the controls below a picker in place.
+            return (0..<42).map { index in
+                guard let day = cal.date(byAdding: .day, value: index - offset, to: start),
+                      cal.component(.era, from: day) == 1, cal.component(.year, from: day) <= 9999 else { return nil }
+                return day
+            }
+        }
         var days: [Date?] = Array(repeating: nil, count: offset)
         days += range.map { cal.date(byAdding: .day, value: $0 - 1, to: start) }
         return days

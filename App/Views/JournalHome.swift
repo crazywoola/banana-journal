@@ -74,11 +74,20 @@ struct JournalHome: View {
         } message: { Text(book.problem ?? "") }
     }
 
+    private var readingInset: CGFloat {
+        #if os(macOS)
+        JournalStyle.gutter + JournalStyle.Space.small
+        #else
+        JournalStyle.gutter
+        #endif
+    }
+
     private func workspace(width: CGFloat) -> some View {
         let inset = book.activePage == .topics && width < JournalStyle.topicSplit + 2 * JournalStyle.gutter
             ? JournalStyle.Space.regular : JournalStyle.gutter
         let detail = book.activePage == .topics && selectedTopic != nil &&
             width - 2 * inset < JournalStyle.topicBrowserSplit
+        let readingColumn = book.activePage == .todos || book.activePage == .discovery
         return VStack(spacing: JournalStyle.Space.regular) {
             HStack(spacing: JournalStyle.Space.small) {
                 ToolButton(icon: JournalIcon.back, label: detail ? "返回标签列表" : "返回日记", size: 17) {
@@ -90,7 +99,9 @@ struct JournalHome: View {
                 #if os(iOS)
                 ToolButton(icon: JournalIcon.sidebar, label: "打开侧边栏", size: 18) { book.showSidebar = true }
                 #endif
-            }.disabled(!book.canNavigate)
+            }
+            .frame(maxWidth: readingColumn ? JournalStyle.readingWidth : .infinity)
+            .disabled(!book.canNavigate)
             Group {
                 switch book.activePage {
                 case .topics:
@@ -112,7 +123,7 @@ struct JournalHome: View {
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, inset)
+        .padding(.horizontal, readingColumn ? readingInset : inset)
         .padding(.top, JournalStyle.windowInset)
         .padding(.bottom, JournalStyle.Space.medium)
     }
@@ -124,23 +135,27 @@ struct JournalHome: View {
             if book.showSearch {
                 JournalSearchField(title: "搜索记录", text: $book.query, focused: $searching)
                     .onAppear { searching = true }
-                Button("取消") { searching = false; book.query = ""; book.showSearch = false }
-                    .fixedSize()
+                Button { searching = false; book.query = ""; book.showSearch = false } label: {
+                    Text("取消").foregroundStyle(Color.leaf)
+                        .frame(minWidth: JournalStyle.fieldHeight, minHeight: JournalStyle.fieldHeight)
+                }
+                .buttonStyle(JournalActionStyle()).fixedSize()
             } else {
                 Button { book.showSidebar = true } label: {
                     HStack(spacing: 6) {
                         Image("BananaMark").resizable().frame(width: 33, height: 33)
                         Text("蕉记").font(.system(size: 19, weight: .bold)).lineLimit(1)
                         Image(systemName: JournalIcon.expand).font(JournalStyle.TypeStyle.caption)
-                    }
-                }.buttonStyle(.plain).accessibilityLabel("打开侧边栏")
-                Spacer()
+                    }.frame(minHeight: JournalStyle.fieldHeight)
+                }.buttonStyle(JournalActionStyle()).accessibilityLabel("打开侧边栏")
+                Spacer(minLength: 0)
                 ToolButton(icon: JournalIcon.search, label: "搜索", size: 18) { book.showSearch = true }
                 ToolButton(icon: JournalIcon.discovery, label: "发现", size: 18) { book.openPage(.discovery) }
                 ToolButton(icon: JournalIcon.graph, label: "知识图谱", size: 18) { book.openPage(.graph) }
                 ToolButton(icon: JournalIcon.settings, label: "设置与导入", size: 18) { book.showSettings = true }
             }
-        }.frame(height: 52).padding(.horizontal, JournalStyle.gutter)
+        }.frame(maxWidth: JournalStyle.readingWidth, minHeight: 52, maxHeight: 52)
+            .padding(.horizontal, readingInset)
     }
     #endif
 
@@ -182,9 +197,9 @@ struct JournalHome: View {
                 }
                 .frame(maxWidth: book.writing ? JournalStyle.writingWidth : JournalStyle.readingWidth)
                 #if os(macOS)
-                .padding(.horizontal, 36).padding(.top, book.writing ? 0 : 30)
+                .padding(.horizontal, readingInset).padding(.top, book.writing ? 0 : 30)
                 #else
-                .padding(.horizontal, book.writing ? 12 : JournalStyle.gutter).padding(.top, book.writing ? 0 : 4)
+                .padding(.horizontal, book.writing ? JournalStyle.Space.medium : readingInset).padding(.top, book.writing ? 0 : 4)
                 #endif
                 .padding(.bottom, book.writing ? 0 : 44)
                 .frame(maxWidth: .infinity).id("top").journalScrollContent()
@@ -228,8 +243,11 @@ struct JournalHome: View {
                             .lineLimit(1).minimumScaleFactor(0.68).foregroundStyle(calendar ? Color.leaf : .ink)
                         Image(systemName: JournalIcon.expand).font(JournalStyle.menuChevron)
                             .foregroundStyle(Color.hint).rotationEffect(.degrees(calendar ? 180 : 0))
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain).help("选择日期").layoutPriority(1)
+                    }
+                    .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.actionHeight)
+                }.buttonStyle(JournalActionStyle(selected: calendar, radius: JournalStyle.Radius.row))
+                    .padding(.leading, -JournalStyle.Space.small)
+                    .help("选择日期").layoutPriority(1)
                     .accessibilityIdentifier("calendar.open")
                     .accessibilityHint("选择日期").accessibilityAddTraits(.isHeader)
                     .popover(isPresented: $calendar) {
@@ -266,7 +284,7 @@ struct JournalHome: View {
                 Text("返回\(target)").lineLimit(1)
             }.padding(.horizontal, JournalStyle.Space.small)
                 .frame(minHeight: JournalStyle.tool).contentShape(Rectangle())
-        }.buttonStyle(.plain).foregroundStyle(Color.leaf).journalHover().accessibilityLabel("返回\(target)")
+        }.buttonStyle(JournalActionStyle()).foregroundStyle(Color.leaf).accessibilityLabel("返回\(target)")
     }
 
     private var templates: some View {
@@ -299,7 +317,7 @@ struct JournalHome: View {
                     .lineLimit(1).truncationMode(.middle).help(book.feed.title)
                     .accessibilityAddTraits(.isHeader)
                 if book.searching && count > 0 {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).frame(minWidth: 24, minHeight: 21)
                 } else {
                     JournalCount(value: count).fixedSize()
                 }
@@ -314,7 +332,7 @@ struct JournalHome: View {
                 } label: {
                     JournalMenuIcon(icon: JournalIcon.filter, active: book.moodFilter != nil)
                 }
-                .quietMenu().help("按心情筛选").accessibilityLabel("按心情筛选")
+                .quietMenu(selected: book.moodFilter != nil).help("按心情筛选").accessibilityLabel("按心情筛选")
                 .accessibilityValue(book.moodFilter.map(JournalMood.label) ?? "全部心情")
                 Menu {
                     Picker("排列方式", selection: $book.newestFirst) {
@@ -353,9 +371,9 @@ struct JournalHome: View {
             }
             .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
             .padding(.horizontal, 10).frame(minHeight: JournalStyle.tool)
-            .background(Color.selection, in: Capsule()).contentShape(Capsule())
         }
-        .buttonStyle(.plain).accessibilityLabel(label).accessibilityValue(value).help(label)
+        .buttonStyle(JournalActionStyle(selected: true, radius: JournalStyle.tool / 2))
+        .accessibilityLabel(label).accessibilityValue(value).help(label)
     }
 
     @ViewBuilder private var starters: some View {
@@ -370,9 +388,11 @@ struct JournalHome: View {
                 Image(systemName: icon)
                 Text(title)
             }.font(JournalStyle.TypeStyle.label)
-                .padding(.horizontal, JournalStyle.Space.medium).padding(.vertical, 11)
-                .foregroundStyle(Color.leaf).background(Color.panel, in: Capsule())
-        }.buttonStyle(.plain)
+                .padding(.horizontal, JournalStyle.Space.medium).frame(minHeight: JournalStyle.actionHeight)
+                .foregroundStyle(Color.leaf)
+        }
+        .buttonStyle(JournalActionStyle(radius: JournalStyle.actionHeight / 2))
+        .background(Color.panel, in: Capsule())
     }
 
     private var emptyView: some View {
@@ -391,7 +411,8 @@ struct JournalHome: View {
                 } label: {
                     Label("导入 Logseq 日记", systemImage: JournalIcon.importFile)
                         .font(.system(size: 14, weight: .medium)).foregroundStyle(Color.leaf)
-                }.buttonStyle(.plain).padding(.top, 10)
+                        .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.actionHeight)
+                }.buttonStyle(JournalActionStyle())
             } else if hasFilters {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: JournalStyle.Space.medium) { noMatches }.fixedSize()

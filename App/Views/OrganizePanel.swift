@@ -33,31 +33,37 @@ struct OrganizePanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            JournalSheetHeader(title: "整理这条记录") { dismiss() }.padding(20)
+            JournalSheetHeader(title: "整理这条记录") { dismiss() }
+                .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
             ScrollView {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
                     Text(verbatim: entry.text.isEmpty ? entry.mediaSummary : String(entry.text.prefix(180)))
                         .lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(15).background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+                        .padding(JournalStyle.Space.regular)
+                        .background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+                    let noText = entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     Button { showingInsights = true } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: JournalStyle.Space.small) {
                             Image(systemName: JournalIcon.insights)
                             Text("关联洞察").fontWeight(.medium)
                             Spacer()
                             Text("发送前确认").font(JournalStyle.TypeStyle.caption)
                             Image(systemName: JournalIcon.forward).font(.caption)
                         }
-                        .padding(13).foregroundStyle(Color.leaf)
-                        .background(Color.selection, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
-                    }.buttonStyle(.plain).accessibilityLabel("关联洞察")
-                        .disabled(entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .padding(JournalStyle.Space.medium).foregroundStyle(Color.leaf)
+                        .frame(minHeight: JournalStyle.rowHeight)
+                    }
+                    .buttonStyle(JournalActionStyle(selected: true, radius: JournalStyle.Radius.button))
+                    .accessibilityLabel("关联洞察").disabled(noText).opacity(noText ? 0.5 : 1)
                     if let ideas {
                         Text(ideas.tip).foregroundStyle(Color.leaf).lineSpacing(4)
                         if !ideas.tags.isEmpty {
-                            Text("建议标签").font(.headline)
-                            ViewThatFits(in: .horizontal) {
-                                HStack { tags(ideas.tags) }.fixedSize()
-                                VStack(alignment: .leading) { tags(ideas.tags) }
+                            VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                                Text("建议标签").font(.headline)
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: JournalStyle.Space.small) { tags(ideas.tags) }.fixedSize()
+                                    VStack(alignment: .leading, spacing: JournalStyle.Space.small) { tags(ideas.tags) }
+                                }
                             }
                         }
                         VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
@@ -67,47 +73,39 @@ struct OrganizePanel: View {
                             if !target.isEmpty {
                                 Text(hasTopic ? "这条记录已经关联该主题。" :
                                      validTopic ? "将在文末添加 [[\(target)]]" : "主题不能包含方括号、竖线或换行，最多 80 字。")
-                                    .font(.footnote).foregroundStyle(validTopic ? Color.quiet : .orange)
+                                    .font(.footnote).foregroundStyle(validTopic ? Color.quiet : .caution)
                             }
                         }
                         if !ideas.related.isEmpty {
-                            Text("可能相关的记录").font(.headline)
-                            ForEach(ideas.related) { item in
-                                VStack(alignment: .leading, spacing: 7) {
-                                    Text(item.day).font(.caption).foregroundStyle(Color.quiet)
-                                    Text(verbatim: String(item.text.prefix(120))).lineLimit(3)
-                                    ScrollView(.horizontal, showsIndicators: false) {
-                                        HStack {
-                                            ForEach(item.linkedTopics.prefix(6), id: \.self) { name in
-                                                Button { topic = name } label: {
-                                                    Label(name, systemImage: JournalIcon.link).foregroundStyle(Color.leaf)
-                                                }.buttonStyle(.plain).help("关联到同一主题")
-                                            }
-                                        }
-                                    }
-                                }
-                                .padding(JournalStyle.Space.medium).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+                            VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                                Text("可能相关的记录").font(.headline)
+                                ForEach(ideas.related) { item in relatedCard(item) }
                             }
                         }
-                        Text("下一步").font(.headline)
-                        TextField("下一步", text: $next, prompt: Text("写下具体动作，自动生成待办").foregroundColor(.hint))
-                            .focused($field, equals: .next).journalField(focused: field == .next)
-                        Text("标签和待办建议在本机生成，保存后追加到原文。")
-                            .foregroundStyle(Color.quiet).font(.footnote)
-                        if !issue.isEmpty { Text(issue).foregroundStyle(.orange) }
+                        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                            Text("下一步").font(.headline)
+                            TextField("下一步", text: $next, prompt: Text("写下具体动作，自动生成待办").foregroundColor(.hint))
+                                .focused($field, equals: .next).journalField(focused: field == .next)
+                            Text("标签和待办建议在本机生成，保存后追加到原文。")
+                                .foregroundStyle(Color.quiet).font(.footnote)
+                            if !issue.isEmpty { Text(issue).foregroundStyle(Color.caution) }
+                        }
                     } else {
                         ProgressView().controlSize(.small)
                     }
-                }.font(.system(size: 15)).padding(.horizontal, 20).padding(.bottom, 18).journalScrollContent()
-            }.scrollDismissesKeyboard(.interactively)
+                }.font(.system(size: 15)).padding(.horizontal, JournalStyle.sheetInset)
+                    .padding(.bottom, JournalStyle.Space.regular).journalScrollContent()
+            }.scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
             HStack {
-                Button("先不整理") { dismiss() }.buttonStyle(.plain).foregroundStyle(Color.quiet)
+                Button { dismiss() } label: {
+                    Text("先不整理").padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.actionHeight)
+                }
+                .buttonStyle(JournalActionStyle()).foregroundStyle(Color.quiet)
                 Spacer()
                 Button("保存") { apply() }
                     .buttonStyle(JournalButton())
                     .disabled(!canSave)
-            }.padding(20)
+            }.padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
         }
         .background(Color.canvas).foregroundStyle(Color.ink).sheetSize(480, 584)
         .sheet(isPresented: $showingInsights) { InsightPanel(entry: entry) }
@@ -118,6 +116,34 @@ struct OrganizePanel: View {
                 JournalSuggestions(text: current.text, entries: all, excluding: current.id)
             }.value
         }
+    }
+
+    private func relatedCard(_ item: JournalEntry) -> some View {
+        let links = item.linkedTopics.prefix(6)
+        return VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+            Text(item.day).font(.caption).foregroundStyle(Color.quiet)
+            Text(verbatim: String(item.text.prefix(120))).lineLimit(3)
+            if !links.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: JournalStyle.Space.tight) {
+                        ForEach(links, id: \.self) { name in
+                            Button { topic = name } label: {
+                                Label(name, systemImage: JournalIcon.link).foregroundStyle(Color.leaf)
+                                    .lineLimit(1).truncationMode(.middle)
+                                    .frame(maxWidth: 220, minHeight: JournalStyle.rowHeight)
+                                    .padding(.horizontal, JournalStyle.Space.small)
+                            }
+                            .buttonStyle(JournalActionStyle(selected: target == name))
+                            .accessibilityAddTraits(target == name ? .isSelected : [])
+                            .help("关联到 [[\(name)]]")
+                        }
+                    }
+                }
+                .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            }
+        }
+        .padding(JournalStyle.Space.medium).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
     }
 
     private func tags(_ names: [String]) -> some View {
@@ -157,44 +183,52 @@ struct ReviewPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            JournalSheetHeader(title: "一周回顾") { dismiss() }.padding(20)
+            JournalSheetHeader(title: "一周回顾") { dismiss() }
+                .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
             ScrollView {
                 if let week {
-                    VStack(alignment: .leading, spacing: 17) {
+                    VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
                         Text("最近 7 天写了 \(week.total) 条记录，\(week.pending) 条还有待办。")
                             .font(.system(size: 15)).foregroundStyle(Color.quiet)
-                        HStack(alignment: .bottom, spacing: 10) {
+                        HStack(alignment: .bottom, spacing: JournalStyle.Space.tight) {
                             ForEach(week.days) { day in
                                 Button {
                                     book.select(.day(day.id))
                                 } label: {
-                                    VStack(spacing: 9) {
+                                    VStack(spacing: JournalStyle.Space.small) {
                                         Text("\(day.count)").font(.caption.weight(.medium))
+                                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                                         RoundedRectangle(cornerRadius: 6)
                                             .fill(day.count == 0 ? Color.hairline : day.id == book.today ? .sunshine : .leaf)
                                             .frame(width: 23, height: barHeight(day, week))
                                         Text(String(day.id.suffix(5)).replacingOccurrences(of: "-", with: "/"))
                                             .font(.system(size: 11, design: .rounded))
                                             .lineLimit(1).minimumScaleFactor(0.7)
-                                    }.frame(maxWidth: .infinity)
-                                }.buttonStyle(.plain).accessibilityLabel("\(day.id)，\(day.count) 条")
+                                    }.frame(maxWidth: .infinity).padding(.vertical, JournalStyle.Space.small)
+                                }
+                                .buttonStyle(JournalActionStyle())
+                                .accessibilityLabel("\(day.id)，\(day.count) 条")
+                                .help("查看 \(day.id) 的记录")
                             }
-                        }.padding(.vertical, 17).padding(.horizontal, 9)
-                            .background(Color.paper, in: RoundedRectangle(cornerRadius: 15))
+                        }.padding(JournalStyle.Space.small)
+                            .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.card))
                         if !week.topics.isEmpty {
-                            Text("经常写到的主题").font(.headline)
-                            ForEach(week.topics, id: \.self) { name in
-                                Button {
-                                    book.select(.topic(name))
-                                } label: {
-                                    HStack {
-                                        Image(systemName: book.taggedNames.contains(name) ? JournalIcon.tag : JournalIcon.link)
-                                        Text(verbatim: name).lineLimit(1).truncationMode(.middle)
-                                        Spacer()
-                                        Image(systemName: JournalIcon.viewRecords)
-                                    }.frame(minHeight: JournalStyle.rowHeight).padding(.horizontal, JournalStyle.Space.small)
-                                        .foregroundStyle(Color.leaf).contentShape(Rectangle())
-                                }.buttonStyle(.plain).journalHover().help(name)
+                            VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
+                                Text("经常写到的主题").font(.headline)
+                                ForEach(week.topics, id: \.self) { name in
+                                    Button {
+                                        book.select(.topic(name))
+                                    } label: {
+                                        HStack(spacing: JournalStyle.Space.small) {
+                                            Image(systemName: book.taggedNames.contains(name) ? JournalIcon.tag : JournalIcon.link)
+                                                .frame(width: 18)
+                                            Text(verbatim: name).lineLimit(1).truncationMode(.middle)
+                                            Spacer()
+                                            Image(systemName: JournalIcon.viewRecords)
+                                        }.frame(minHeight: JournalStyle.rowHeight).padding(.horizontal, JournalStyle.Space.small)
+                                            .foregroundStyle(Color.leaf)
+                                    }.buttonStyle(JournalActionStyle()).help(name)
+                                }
                             }
                         }
                         Text("这周哪件小事最值得记住？有什么值得继续做？")
@@ -205,11 +239,12 @@ struct ReviewPanel: View {
                             if book.draft.day == nil { book.draft.day = book.today }
                             book.compose()
                         }.buttonStyle(JournalButton()).disabled(book.readOnly)
-                    }.padding(.horizontal, 20).padding(.bottom, 20).journalScrollContent()
+                    }.padding(.horizontal, JournalStyle.sheetInset).padding(.bottom, JournalStyle.Space.regular)
+                        .journalScrollContent()
                 } else {
                     ProgressView().padding()
                 }
-            }.frame(maxWidth: .infinity)
+            }.frame(maxWidth: .infinity).scrollBounceBehavior(.basedOnSize)
         }.background(Color.canvas).foregroundStyle(Color.ink)
             .sheetSize(472, 536)
             .task {

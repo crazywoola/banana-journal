@@ -61,17 +61,19 @@ struct InsightPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: JournalStyle.Space.small) {
                 Image(systemName: JournalIcon.insights)
                     .font(.system(size: 19, weight: .medium)).foregroundStyle(Color.leaf)
-                Text("关联洞察").font(JournalStyle.TypeStyle.sheetTitle)
+                Text("关联洞察").font(JournalStyle.TypeStyle.sheetTitle).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if result == nil {
                     ToolButton(icon: JournalIcon.key, label: "设置供应商、模型和密钥") { issue = nil; settingKey = true }
                         .disabled(busy)
                 }
                 ToolButton(icon: JournalIcon.close, label: "关闭") { close() }
-            }.padding(.horizontal, 20).padding(.vertical, JournalStyle.Space.regular)
+            }
+            .padding(.horizontal, JournalStyle.sheetInset)
+            .padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.Space.medium)
             ScrollView {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
                     if let result {
@@ -82,11 +84,11 @@ struct InsightPanel: View {
                         suggestions
                     }
                 }
-                .padding(.horizontal, 20).padding(.bottom, JournalStyle.Space.regular)
+                .padding(.horizontal, JournalStyle.sheetInset).padding(.bottom, JournalStyle.Space.regular)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .disabled(busy).journalScrollContent()
             }
-            .id(result == nil)
+            .id(result == nil).scrollBounceBehavior(.basedOnSize)
             Divider()
             controls
         }
@@ -115,31 +117,38 @@ struct InsightPanel: View {
     }
 
     private var presets: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 6)], spacing: 6) {
-                ForEach(InsightPrompt.allCases, id: \.rawValue) { item in
-                    let active = prompt == item
-                    Button {
-                        prompt = item
-                        issue = nil
-                    } label: {
-                        Text(item.title).font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(active ? Color.leaf : .quiet)
-                            .frame(maxWidth: .infinity, minHeight: 39)
-                            .background(active ? Color.selection : .paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(active ? .isSelected : [])
-                }
+        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+            // Keep the four presets in one row or two even rows on narrow phones.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: JournalStyle.Space.tight) { promptButtons }
+                    .frame(minWidth: 4 * 76 + 3 * JournalStyle.Space.tight)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: JournalStyle.Space.tight), count: 2),
+                          spacing: JournalStyle.Space.tight) { promptButtons }
             }
             Text(prompt.detail).font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet).lineSpacing(3)
         }
     }
 
+    private var promptButtons: some View {
+        ForEach(InsightPrompt.allCases, id: \.rawValue) { item in
+            let active = prompt == item
+            Button {
+                prompt = item
+                issue = nil
+            } label: {
+                Text(item.title).font(JournalStyle.TypeStyle.action)
+                    .foregroundStyle(active ? Color.leaf : .quiet)
+                    .frame(maxWidth: .infinity, minHeight: JournalStyle.fieldHeight)
+            }
+            .buttonStyle(JournalActionStyle(selected: active))
+            .accessibilityAddTraits(active ? .isSelected : [])
+        }
+    }
+
     private var selection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
             HStack {
-                Text("待发送 · \(selected.count) 条").font(.headline)
+                Text("待发送 · \(selected.count) 条").font(JournalStyle.TypeStyle.action).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
                     query = ""
@@ -147,9 +156,9 @@ struct InsightPanel: View {
                     choosing = true
                 } label: {
                     Label("添加记录", systemImage: JournalIcon.add)
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Color.leaf)
-                        .frame(minHeight: 32)
-                }.buttonStyle(.plain)
+                        .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+                        .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+                }.buttonStyle(JournalActionStyle())
             }
             if selected.isEmpty {
                 Text("请勾选要分析的记录。").font(.callout).foregroundStyle(Color.quiet)
@@ -159,23 +168,27 @@ struct InsightPanel: View {
                     .font(.callout).foregroundStyle(Color.quiet)
             }
             ForEach(ordered) { item in
-                VStack(alignment: .leading, spacing: 9) {
+                VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
                     Button { toggle(item) } label: {
                         HStack {
                             Image(systemName: JournalIcon.success)
                                 .font(.system(size: 19)).foregroundStyle(Color.leaf)
-                            Text(item.day).font(.system(size: 13, weight: .medium, design: .rounded))
-                            Spacer()
-                            Text("取消勾选").font(.system(size: 12))
-                        }.foregroundStyle(Color.quiet).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel("取消勾选 \(item.day) 的记录")
+                            Text(verbatim: item.day).font(JournalStyle.TypeStyle.label).monospacedDigit()
+                            Spacer(minLength: 0)
+                            Text("取消勾选").font(JournalStyle.TypeStyle.caption)
+                        }
+                        .foregroundStyle(Color.quiet)
+                        .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+                    }
+                    .buttonStyle(JournalActionStyle()).accessibilityLabel("取消勾选 \(item.day) 的记录")
                     // Show full source, including Markdown syntax, without following links.
                     Text(verbatim: item.text).font(.system(size: 15)).lineSpacing(4)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, JournalStyle.Space.small).padding(.bottom, JournalStyle.Space.small)
                 }
-                .padding(14).background(Color.paper, in: RoundedRectangle(cornerRadius: 13))
-                .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.hairline))
+                .padding(JournalStyle.Space.small)
+                .paperSurface(radius: JournalStyle.Radius.button)
             }
         }
     }
@@ -183,8 +196,9 @@ struct InsightPanel: View {
     @ViewBuilder private var suggestions: some View {
         let options = (candidates + (related ?? [])).filter { !$0.text.isEmpty && !ids.contains($0.id) }
         if !options.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
                 Text("本机推荐 · 未勾选").font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(options) { item in candidate(item, checked: false) }
             }
         } else if related == nil {
@@ -197,16 +211,16 @@ struct InsightPanel: View {
         let chosen = ids
         return VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
             HStack {
-                Text("添加记录").font(JournalStyle.TypeStyle.sheetTitle)
+                Text("添加记录").font(JournalStyle.TypeStyle.sheetTitle).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("完成") { choosing = false }.buttonStyle(JournalButton())
             }
             JournalSearchField(title: "搜索正文或日期", text: $query, focused: $searching)
             Text("已选 \(selected.count)/\(JournalInsights.maxEntries) 条，\(total)/\(JournalInsights.maxCharacters) 字。单条最多 \(JournalInsights.maxEntryCharacters) 字。")
-                .font(.footnote).foregroundStyle(Color.quiet)
-            if let issue { Text(issue).font(.callout).foregroundStyle(.orange) }
+                .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+            if let issue { Text(issue).font(.callout).foregroundStyle(Color.caution) }
             ScrollView {
-                LazyVStack(spacing: 7) {
+                LazyVStack(spacing: JournalStyle.Space.tight) {
                     if let matches {
                         if matches.isEmpty { Text("没有匹配的记录").foregroundStyle(Color.quiet).padding() }
                         ForEach(matches) { item in candidate(item, checked: chosen.contains(item.id)) }
@@ -216,7 +230,7 @@ struct InsightPanel: View {
                 }
                 .journalScrollContent()
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
             .task(id: filter) {
                 matches = nil
                 if !filter.query.isEmpty { try? await Task.sleep(for: .milliseconds(140)) }
@@ -233,7 +247,8 @@ struct InsightPanel: View {
             }
             .onDisappear { matches = nil }
         }
-        .padding(20).sheetSize(472, 540)
+        .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
+        .sheetSize(472, 540)
         .foregroundStyle(Color.ink).background(Color.canvas).tint(Color.leaf)
     }
 
@@ -243,13 +258,14 @@ struct InsightPanel: View {
                 Image(systemName: checked ? JournalIcon.success : JournalIcon.option)
                     .font(.system(size: 19)).foregroundStyle(checked ? Color.leaf : .hint)
                 VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
-                    Text(item.day).font(.system(size: 12)).foregroundStyle(Color.quiet)
+                    Text(verbatim: item.day).font(JournalStyle.TypeStyle.caption)
+                        .monospacedDigit().foregroundStyle(Color.quiet)
                     Text(verbatim: String(item.text.prefix(100)))
                         .font(JournalStyle.TypeStyle.body).lineLimit(2).multilineTextAlignment(.leading)
                 }.frame(maxWidth: .infinity, alignment: .leading)
-            }.padding(JournalStyle.Space.medium).background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+            }.padding(JournalStyle.Space.small)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(JournalActionStyle(selected: checked))
         .accessibilityAddTraits(checked ? .isSelected : [])
     }
 
@@ -261,12 +277,12 @@ struct InsightPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: destination.provider.rawValue + " · " + destination.model).font(.caption).foregroundStyle(Color.quiet)
         }
-        .padding(JournalStyle.Space.regular).background(Color.paper, in: RoundedRectangle(cornerRadius: 14))
+        .padding(JournalStyle.Space.regular).paperSurface(radius: JournalStyle.Radius.button)
     }
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let issue { Text(issue).font(.callout).foregroundStyle(.orange) }
+        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+            if let issue { Text(issue).font(.callout).foregroundStyle(Color.caution) }
             if let result {
                 HStack {
                     if saved {
@@ -276,7 +292,7 @@ struct InsightPanel: View {
                     } else {
                         Text("保留原记录和草稿").font(.footnote).foregroundStyle(Color.quiet)
                         Spacer()
-                        Button("保存为新记录") { save(result) }.buttonStyle(JournalButton())
+                        Button("保存为新记录") { save(result) }.buttonStyle(JournalButton()).fixedSize()
                     }
                 }
             } else if busy {
@@ -284,7 +300,7 @@ struct InsightPanel: View {
                     ProgressView().controlSize(.small)
                     Text("\(destination.provider.rawValue) 正在生成洞察…")
                     Spacer()
-                    Button("取消请求") { cancel() }.buttonStyle(JournalButton(primary: false))
+                    Button("取消请求") { cancel() }.buttonStyle(JournalButton(primary: false)).fixedSize()
                 }
             } else {
                 Button {
@@ -297,8 +313,9 @@ struct InsightPanel: View {
                         Image(systemName: JournalIcon.forward).font(.caption)
                     }
                     .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+                    .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(JournalActionStyle()).padding(.leading, -JournalStyle.Space.small)
                 .accessibilityHint("更换供应商或模型")
                 HStack(spacing: JournalStyle.Space.small) {
                     Text("仅发送所选日期与正文，共 \(total) 字。API 按量计费。")
@@ -310,12 +327,12 @@ struct InsightPanel: View {
                             .buttonStyle(JournalButton()).fixedSize().disabled(selected.isEmpty)
                             .accessibilityIdentifier("insight.send")
                     } else {
-                        Button("设置 API 密钥") { issue = nil; settingKey = true }.buttonStyle(JournalButton())
+                        Button("设置 API 密钥") { issue = nil; settingKey = true }.buttonStyle(JournalButton()).fixedSize()
                     }
                 }
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 15)
+        .padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.medium)
     }
 
     private func toggle(_ item: JournalEntry) {

@@ -38,8 +38,8 @@ struct QuickCapturePanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
+            HStack(spacing: JournalStyle.Space.small) {
                 Image("BananaMark").resizable().scaledToFit().frame(width: 26, height: 26)
                 Text("蕉记").font(.system(size: 15, weight: .semibold))
                 Text(JournalDate.heading(Date())).font(.system(size: 13)).foregroundStyle(Color.quiet)
@@ -70,7 +70,7 @@ struct QuickCapturePanel: View {
                         JournalMenuIcon(icon: JournalIcon.mood, size: 18, active: choosingMood)
                     }
                 }
-                .buttonStyle(.plain).journalHover().help("选择心情").accessibilityLabel("选择心情")
+                .buttonStyle(JournalActionStyle(selected: choosingMood)).help("选择心情").accessibilityLabel("选择心情")
                 .accessibilityValue(draft.mood.map(JournalMood.label) ?? "未选择")
                 .disabled(composing)
                 .popover(isPresented: $choosingMood, arrowEdge: .bottom) {
@@ -89,12 +89,12 @@ struct QuickCapturePanel: View {
                     Text("⌘ ↩").foregroundStyle(Color.hint).accessibilityHidden(true)
                 }
                 Button("记录", action: post).buttonStyle(JournalButton())
-                    .disabled(!canPost).help("⌘ ↩ 记录，回车换行").padding(.leading, 6)
+                    .disabled(!canPost).help("⌘ ↩ 记录，回车换行").padding(.leading, JournalStyle.Space.tight)
             }
             .font(.system(size: 13))
-            .padding(.leading, -5)
+            .padding(.leading, -JournalStyle.Space.tight)
         }
-        .padding(18).frame(width: 370)
+        .padding(JournalStyle.sheetInset).frame(width: 370)
         .foregroundStyle(Color.ink).background(Color.paper)
         .disabled(book.resettingWorkspace)
         .modifier(attachments)

@@ -64,7 +64,7 @@ struct MarkdownBody: View {
                         .frame(width: 23, height: 24)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(JournalActionStyle())
                 .disabled(onToggleTask == nil)
                 .accessibilityLabel(onToggleTask == nil ? (done ? "已完成" : "未完成") :
                                     (done ? "标为未完成" : "标为完成"))

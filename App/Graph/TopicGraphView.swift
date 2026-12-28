@@ -40,6 +40,7 @@ struct TopicGraphView: View {
                                     rows(topics, graph: graph).journalScrollContent()
                                 }
                                 .id(term)
+                                .scrollBounceBehavior(.basedOnSize)
                                 .scrollDismissesKeyboard(.interactively)
                             }
                             .frame(width: min(310, max(208, width * 0.30)))
@@ -65,6 +66,7 @@ struct TopicGraphView: View {
                                 }
                                 .onChange(of: searching) { scroll.scrollTo(0, anchor: .top) }
                                 .onChange(of: term) { scroll.scrollTo(0, anchor: .top) }
+                                .scrollBounceBehavior(.basedOnSize)
                                 .scrollDismissesKeyboard(.interactively)
                             }
                         }
@@ -109,19 +111,20 @@ struct TopicGraphView: View {
     }
 
     private func listHeading(_ count: Int) -> some View {
-        HStack {
+        HStack(spacing: 0) {
             Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "全部主题" : "搜索结果")
                 .font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
-            JournalCount(value: count)
-            Spacer()
+            JournalCount(value: count).fixedSize().padding(.leading, JournalStyle.Space.small)
+            Spacer(minLength: JournalStyle.Space.tight)
             Text("记录数").font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
         }
-        .padding(.horizontal, 6)
-        .padding(.top, 6)
+        .padding(.leading, JournalStyle.Space.medium)
+        .padding(.trailing, JournalStyle.Space.large)
+        .padding(.top, JournalStyle.Space.tight)
     }
 
     private func rows(_ topics: [TopicGraph.Topic], graph: TopicGraph, afterFocus: @escaping () -> Void = {}) -> some View {
-        LazyVStack(spacing: 3) {
+        LazyVStack(spacing: JournalStyle.Space.tight) {
             if topics.isEmpty {
                 VStack(spacing: JournalStyle.Space.medium) {
                     Text("没有匹配的主题").font(.callout).foregroundStyle(Color.quiet)
@@ -130,8 +133,6 @@ struct TopicGraphView: View {
             }
             ForEach(topics) { topic in
                 let active = center == topic.id
-                // Tint each action separately so hovering never covers the selected row.
-                let hover = Color.leaf.opacity(active ? 0.05 : 0.10)
                 HStack(spacing: 0) {
                     Button {
                         focus(topic.id, graph: graph)
@@ -140,12 +141,11 @@ struct TopicGraphView: View {
                         Image(systemName: active ? JournalIcon.center : JournalIcon.neighbor)
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(active ? Color.leaf : .quiet)
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                            .frame(width: 44, height: 44)
                     }
                     .accessibilityLabel("以\(topic.id)为中心")
                     .accessibilityAddTraits(active ? .isSelected : [])
                     .help("以此主题为中心")
-                    .journalHover(hover)
                     Button { select(topic.id) } label: {
                         HStack(spacing: JournalStyle.Space.small) {
                             Text(verbatim: topic.id)
@@ -155,21 +155,22 @@ struct TopicGraphView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Text("\(topic.count)").font(.system(size: 14, design: .rounded))
                                 .monospacedDigit().fixedSize()
-                                .foregroundStyle(active ? Color.leaf : .quiet)
+                                .foregroundStyle(active ? Color.linkHover : .quiet)
                             Image(systemName: JournalIcon.forward).font(.system(size: 10))
                                 .foregroundStyle(active ? Color.leaf : .quiet)
                         }
                         .padding(.leading, JournalStyle.Space.tight)
                         .padding(.trailing, JournalStyle.Space.small)
-                        .frame(minHeight: 44).contentShape(Rectangle())
+                        .frame(minHeight: 44)
                     }
                     .accessibilityLabel("\(topic.id)，\(topic.count) 条记录")
                     .accessibilityHint("查看相关记录")
                     .help(topic.id)
-                    .journalHover(hover)
                 }
-                .buttonStyle(.plain)
-                .background(active ? Color.selection : Color.canvas, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row))
+                // Selection spans the row. Hover and press belong to each action.
+                .buttonStyle(JournalActionStyle())
+                .background(active ? Color.selection : .clear,
+                            in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row, style: .continuous))
             }
         }
     }
@@ -193,16 +194,18 @@ struct TopicGraphView: View {
                         }
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Color.leaf)
-                        .frame(minHeight: 44).contentShape(Rectangle())
+                        .padding(.horizontal, JournalStyle.Space.small)
+                        .frame(minHeight: 44)
                     }
                     .fixedSize()
-                    .buttonStyle(.plain)
+                    .buttonStyle(JournalActionStyle())
                 }
-            }.padding(.horizontal, 14)
+            }
+            .padding(.leading, JournalStyle.Space.medium)
+            .padding(.trailing, JournalStyle.Space.tight)
         }
-        .background(Color.paper, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.card))
-        .clipShape(RoundedRectangle(cornerRadius: JournalStyle.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.card).stroke(Color.hairline))
+        .paperSurface(radius: JournalStyle.Radius.card)
+        .clipShape(RoundedRectangle(cornerRadius: JournalStyle.Radius.card, style: .continuous))
     }
 
     private func clearSearch() {
@@ -227,6 +230,8 @@ private struct TopicDiagram: View {
     let select: (String) -> Void
     let focus: (String) -> Void
     @State private var hovered: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         GeometryReader { frame in
@@ -235,7 +240,7 @@ private struct TopicDiagram: View {
             let nodes = Array(model.nodes.prefix(layout.points.count))
             let edges = model.edges.filter { $0.to < nodes.count }
             let peak = edges.map(\.count).max() ?? 1
-            let highlighted = nodes.firstIndex { $0.id == hovered }
+            let highlighted = enabled ? nodes.firstIndex { $0.id == hovered } : nil
             ZStack(alignment: .topLeading) {
                 Canvas { context, size in
                     var dots = Path()
@@ -270,7 +275,11 @@ private struct TopicDiagram: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .onHover { hovered = $0 ? topic.id : nil }
+                    .animation(reduceMotion ? nil : JournalStyle.hoverAnimation, value: highlighted == index)
+                    .onHover { inside in
+                        if inside { hovered = topic.id }
+                        else if hovered == topic.id { hovered = nil }
+                    }
                     .accessibilityLabel("\(topic.id)，\(topic.count) 条记录")
                     .accessibilityHint("查看相关记录")
                     .help("\(topic.id) · \(topic.count) 条记录")
@@ -307,7 +316,7 @@ private struct TopicDiagram: View {
         .padding(.horizontal, 9)
         .frame(width: size, height: size)
         .background(Color.pine, in: Circle())
-        .overlay(Circle().stroke(Color.honey, lineWidth: hovered == topic.id ? 4 : 2))
+        .overlay(Circle().strokeBorder(Color.honey, lineWidth: enabled && hovered == topic.id ? 3 : 2))
         .background(Circle().fill(Color.selection).padding(-7))
         .contentShape(Circle())
     }
@@ -322,8 +331,10 @@ private struct TopicDiagram: View {
         }
         .padding(.horizontal, 10)
         .frame(minWidth: min(width, 64), maxWidth: width, minHeight: 48)
-        .background(hovered == topic.id ? Color.selection : Color.paper, in: RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.leaf.opacity(hovered == topic.id ? 0.6 : 0.23)))
+        .background(enabled && hovered == topic.id ? Color.selection : Color.paper,
+                    in: RoundedRectangle(cornerRadius: JournalStyle.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: JournalStyle.Radius.card)
+            .strokeBorder(Color.leaf.opacity(enabled && hovered == topic.id ? 0.6 : 0.23)))
         .shadow(color: Color.ink.opacity(0.06), radius: 4, y: 2)
         .contentShape(Rectangle())
     }

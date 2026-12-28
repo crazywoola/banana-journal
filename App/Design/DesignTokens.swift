@@ -37,6 +37,9 @@ extension Color {
     static let hint = adaptive(0x707870, 0xB1BBBD)
     static let hairline = adaptive(0xE3E4DA, 0x505759)
     static let leaf = adaptive(0x2F6649, 0x9DE2BF)
+    // Translucent states preserve the background of the surface they sit on.
+    static let hover = leaf.opacity(0.085)
+    static let pressed = leaf.opacity(0.15)
     static let selection = adaptive(0xE1EDDF, 0x395348)
     static let pine = adaptive(0x29543F, 0xA0E2BF)
     static let onPine = adaptive(0xFFFFFF, 0x143B2C)
@@ -51,6 +54,8 @@ extension Color {
 }
 
 enum JournalStyle {
+    static let hoverAnimation = Animation.easeOut(duration: 0.12)
+    static let sheetInset: CGFloat = 20
     enum Space {
         static let tight: CGFloat = 4
         static let small: CGFloat = 8
@@ -87,12 +92,19 @@ enum JournalStyle {
         #if os(macOS)
         static let inline = Self(diameter: 24, rowHeight: 32, fontSize: 13)
         static let popover = Self(diameter: 30, rowHeight: 38, fontSize: 14)
+        static let schedule = Self(diameter: 28, rowHeight: 32, fontSize: 14)
         static let popoverWidth: CGFloat = 7 * 38
         #else
         static let inline = Self(diameter: 34, rowHeight: 44, fontSize: 15)
         static let popover = inline
+        static let schedule = inline
         static let popoverWidth: CGFloat = 7 * 44
         #endif
+    }
+
+    enum Schedule {
+        static let contentWidth: CGFloat = 7 * 42
+        static let sheetHeight: CGFloat = 558
     }
 
     static let topicSplit: CGFloat = 640
@@ -148,6 +160,8 @@ enum JournalIcon {
     static let tasks = "checklist"
     static let review = "calendar.badge.clock"
     static let calendar = "calendar"
+    static let clock = "clock"
+    static let schedule = "calendar.badge.plus"
     static let trash = "trash"
     static let reset = "arrow.counterclockwise.circle"
     static let search = "magnifyingglass"

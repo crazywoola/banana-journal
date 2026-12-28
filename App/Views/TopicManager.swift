@@ -170,6 +170,7 @@ struct TopicManager: View {
                     }.scrollTargetLayout().padding(.bottom, JournalStyle.Space.medium).journalScrollContent()
                 }
                 .scrollPosition(id: $listPosition, anchor: .top)
+                .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -180,13 +181,13 @@ struct TopicManager: View {
         VStack(spacing: 10) {
             JournalSearchField(title: "搜索标签或双链", text: $filter.query, focused: $searchFocused,
                                identifier: "topic-search")
-            HStack(spacing: narrow ? 0 : JournalStyle.Space.small) {
+            HStack(spacing: 0) {
                 Picker("类型", selection: $filter.scope) {
                     Text("全部").tag(TagLibrary.Scope.all)
                     Text("标签").tag(TagLibrary.Scope.tags)
                     Text("双链").tag(TagLibrary.Scope.links)
                 }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 214, alignment: .leading)
-                Spacer(minLength: 0)
+                Spacer(minLength: narrow ? JournalStyle.Space.tight : JournalStyle.Space.small)
                 Menu {
                     Picker("排列方式", selection: $filter.order) {
                         Text("按频次").tag(TagLibrary.Order.frequency)
@@ -223,19 +224,35 @@ struct TopicManager: View {
     }
 
     private func heading(_ group: TagLibrary.Group) -> some View {
-        Button {
-            if !collapsed.insert(group.id).inserted { collapsed.remove(group.id) }
-        } label: {
-            HStack(spacing: JournalStyle.Space.small) {
-                Image(systemName: collapsed.contains(group.id) && filter.query.isEmpty ? JournalIcon.forward : JournalIcon.expand)
+        let name = group.id.isEmpty ? "其他主题" : group.id
+        let folded = collapsed.contains(group.id)
+        let label = HStack(spacing: JournalStyle.Space.small) {
+            if filter.query.isEmpty {
+                Image(systemName: folded ? JournalIcon.forward : JournalIcon.expand)
                     .font(.caption.bold()).frame(width: 12)
-                Image(systemName: JournalIcon.folder)
-                Text(verbatim: group.id.isEmpty ? "其他主题" : group.id).lineLimit(1).fontWeight(.medium)
-                Spacer()
-                Text("\(group.topics.count) 个主题").font(.caption)
-            }.foregroundStyle(Color.quiet).font(.system(size: 13))
-                .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: 38).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!filter.query.isEmpty).padding(.top, 5)
+            }
+            Image(systemName: JournalIcon.folder)
+            Text(verbatim: name).lineLimit(1).fontWeight(.medium)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("\(group.topics.count) 个主题").font(.caption).monospacedDigit().fixedSize()
+        }
+        .foregroundStyle(Color.quiet).font(.system(size: 13))
+        .padding(.horizontal, JournalStyle.Space.small)
+        .frame(minHeight: max(38, JournalStyle.rowHeight))
+        return Group {
+            if filter.query.isEmpty {
+                Button {
+                    if !collapsed.insert(group.id).inserted { collapsed.remove(group.id) }
+                } label: { label }
+                .buttonStyle(JournalActionStyle())
+                .accessibilityValue(folded ? "已折叠" : "已展开")
+            } else {
+                label.accessibilityElement(children: .ignore).accessibilityAddTraits(.isHeader)
+            }
+        }
+        .accessibilityLabel("\(name)，\(group.topics.count) 个主题")
+        .help(name)
+        .padding(.top, JournalStyle.Space.tight)
     }
 
     private func row(_ topic: TagLibrary.Topic, active: Bool) -> some View {
@@ -245,7 +262,7 @@ struct TopicManager: View {
             notice = nil
             selected = topic.id
         } label: {
-            HStack(spacing: 11) {
+            HStack(spacing: JournalStyle.Space.small) {
                 Image(systemName: topic.tagged > 0 ? JournalIcon.tag : JournalIcon.link)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Color.leaf).frame(width: 19)
@@ -257,9 +274,12 @@ struct TopicManager: View {
                     Image(systemName: JournalIcon.link).font(.caption).foregroundStyle(Color.quiet)
                 }
                 JournalCount(value: topic.count, active: active).fixedSize()
-            }.padding(.vertical, JournalStyle.Space.medium).padding(.horizontal, JournalStyle.Space.medium).contentShape(Rectangle())
+            }
+            .padding(.vertical, JournalStyle.Space.small)
+            .padding(.horizontal, JournalStyle.Space.medium)
+            .frame(minHeight: 44)
         }
-        .buttonStyle(TopicRowStyle(active: active))
+        .buttonStyle(JournalActionStyle(selected: active, radius: JournalStyle.Radius.row))
         .accessibilityLabel("\(topic.id)，\(topic.count) 条记录")
         .accessibilityIdentifier("topic-manage-\(topic.id)")
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -267,25 +287,12 @@ struct TopicManager: View {
         .disabled(results?.request != request)
     }
 
-    private struct TopicRowStyle: ButtonStyle {
-        let active: Bool
-        @State private var hovering = false
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .background {
-                    if active || hovering || configuration.isPressed {
-                        RoundedRectangle(cornerRadius: JournalStyle.Radius.button)
-                            .fill(active || configuration.isPressed ? Color.selection : .panel)
-                    }
-                }
-                .onHover { hovering = $0 }
-        }
-    }
-
     private func detail(_ topic: TagLibrary.Topic, in library: TagLibrary) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             summary(topic, library: library)
-            Color.hairline.frame(height: 1)
+                .overlay(alignment: .bottom) { Color.hairline.frame(height: 1) }
+                .frame(maxWidth: JournalStyle.readingWidth)
+                .frame(maxWidth: .infinity)
             ScrollViewReader { scroller in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: JournalStyle.Space.small) {
@@ -347,7 +354,7 @@ struct TopicManager: View {
             }
             .font(JournalStyle.TypeStyle.label).monospacedDigit().foregroundStyle(Color.quiet)
         }
-        .padding(.horizontal, JournalStyle.Space.tight)
+        .padding(.horizontal, JournalStyle.Space.medium)
         .padding(.bottom, JournalStyle.Space.medium)
     }
 

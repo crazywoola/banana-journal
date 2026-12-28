@@ -146,6 +146,20 @@ final class JournalDiskTests: XCTestCase {
         XCTAssertNil(CalendarDay.date("2010-9-1"))
     }
 
+    func testSchedulingGridKeepsSixWeeksAcrossMonthBoundaries() throws {
+        for (day, first, last) in [("2026-12-28", "2026-11-30", "2027-01-10"),
+                                   ("2024-02-29", "2024-01-29", "2024-03-10"),
+                                   ("2026-08-31", "2026-07-27", "2026-09-06")] {
+            let month = try XCTUnwrap(CalendarDay.date(day))
+            let dates = CalendarDay.monthGrid(containing: month, includeAdjacentDays: true)
+                .compactMap { $0 }.map(CalendarDay.key)
+            XCTAssertEqual(dates.first, first)
+            XCTAssertEqual(dates.last, last)
+            XCTAssertEqual(Set(dates).count, 42)
+            XCTAssertTrue(dates.contains(day))
+        }
+    }
+
     func testTagSyntax() {
         let item = JournalEntry(day: "2025-08-01", text: "# 散步 #公园 ＃计划/明天 #公园 word#fragment \u{60}#忽略\u{60}")
         XCTAssertEqual(item.tags, ["公园", "计划/明天"])

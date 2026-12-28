@@ -18,7 +18,7 @@ struct TodoPage: View {
                         let today = CalendarDay.key(clock.date)
                         let time = JournalDate.clock(clock.date)
                         let groups = Dictionary(grouping: items) { TodoGroup($0.todo, today: today, time: time) }
-                        LazyVStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(TodoGroup.allCases, id: \.self) { group in
                                 if let rows = groups[group] {
                                     Section {
@@ -26,8 +26,8 @@ struct TodoPage: View {
                                         // Rebind its actions to the new Markdown, even at the same line.
                                         ForEach(group.ordered(rows), id: \.self) { item in
                                             TodoRow(item: item, group: group, today: today,
-                                                    showSource: { source = JournalReference(item.entryID) },
-                                                    schedule: { scheduling = item })
+                                                    scheduling: $scheduling,
+                                                    showSource: { source = JournalReference(item.entryID) })
                                         }
                                     } header: {
                                         group.header(count: rows.count)
@@ -47,7 +47,9 @@ struct TodoPage: View {
         .foregroundStyle(Color.ink)
         .accessibilityIdentifier("todo.page")
         .sheet(item: $source) { EntryReferenceReader(reference: $0) }
+        #if os(iOS)
         .sheet(item: $scheduling) { TodoSchedule(item: $0) }
+        #endif
     }
 
     private var empty: some View {
@@ -112,11 +114,13 @@ private enum TodoGroup: String, CaseIterable {
 
     func header(count: Int) -> some View {
         HStack(spacing: JournalStyle.Space.small) {
-            Image(systemName: label.1).foregroundStyle(color).frame(width: 20)
-            Text(label.0).font(JournalStyle.TypeStyle.section)
+            Image(systemName: label.1)
+                .environment(\.locale, Locale(identifier: "en_US"))
+                .foregroundStyle(color).frame(width: JournalStyle.rowHeight)
+            Text(label.0).font(JournalStyle.TypeStyle.section).foregroundStyle(Color.ink)
             JournalCount(value: count)
         }
-        .padding(.top, JournalStyle.Space.medium).padding(.bottom, JournalStyle.Space.tight)
+        .padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.Space.small)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("todo.group." + rawValue)
     }
@@ -127,97 +131,143 @@ private struct TodoRow: View {
     let item: Notebook.OpenTodo
     let group: TodoGroup
     let today: String
+    @Binding var scheduling: Notebook.OpenTodo?
     let showSource: () -> Void
-    let schedule: () -> Void
 
     private var scheduleLabel: String {
         guard let day = item.todo.day else { return "安排日期" }
         let date: String
         if day == today { date = "今天" }
-        else if day.prefix(4) == today.prefix(4), let value = CalendarDay.date(day) {
+        else if let value = CalendarDay.date(day), CalendarDay.calendar.isDateInTomorrow(value) {
+            date = "明天"
+        } else if day.prefix(4) == today.prefix(4), let value = CalendarDay.date(day) {
             date = JournalDate.heading(value)
         } else { date = day.replacingOccurrences(of: "-", with: ".") }
         return date + (item.todo.time.map { "  " + $0 } ?? "")
     }
 
-    private func sourceLabel(_ text: String) -> some View {
-        HStack(spacing: JournalStyle.Space.tight) {
-            Image(systemName: JournalIcon.journal)
-            Text(verbatim: text).monospacedDigit()
-            Image(systemName: JournalIcon.viewRecords).font(JournalStyle.menuChevron)
-        }.fixedSize()
+    private var sourceButton: some View {
+        Button(action: showSource) {
+            HStack(spacing: JournalStyle.Space.tight) {
+                Image(systemName: JournalIcon.journal)
+                Text(verbatim: item.entryDay).monospacedDigit().lineLimit(1)
+                Image(systemName: JournalIcon.viewRecords).font(JournalStyle.menuChevron)
+            }
+            .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+            .padding(.horizontal, JournalStyle.Space.tight)
+            #if os(macOS)
+            .frame(minHeight: 24)
+            #else
+            .frame(minHeight: JournalStyle.actionHeight)
+            #endif
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(JournalActionStyle()).help("查看原文")
+        .accessibilityLabel("查看 \(item.entryDay) 的原文，\(item.displayTitle)")
+        .accessibilityIdentifier("todo.source")
     }
 
     var body: some View {
-        let title = item.todo.text.isEmpty ? "未命名待办" : String(MarkdownInline.render(item.todo.text).characters)
         let disabled = book.readOnly || !book.canNavigate || book.syncing
         HStack(alignment: .top, spacing: JournalStyle.Space.tight) {
             Button { book.completeTodo(item) } label: {
-                Image(systemName: JournalIcon.unchecked).font(.system(size: 19))
+                Image(systemName: JournalIcon.option)
+                    .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(Color.leaf)
                     .frame(width: JournalStyle.rowHeight, height: JournalStyle.rowHeight)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).journalHover().disabled(disabled)
-            .accessibilityLabel("标为完成，\(title)").help("标为完成")
+            .buttonStyle(JournalActionStyle(radius: JournalStyle.rowHeight / 2)).disabled(disabled)
+            .accessibilityLabel("标为完成，\(item.displayTitle)").help("标为完成")
             .accessibilityIdentifier("todo.complete")
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: title).lineSpacing(4)
+                Text(verbatim: item.displayTitle)
+                    .lineSpacing(JournalStyle.Space.tight)
                     #if os(macOS)
-                    .font(.system(size: 15))
+                    .font(.system(size: 15, weight: .medium))
                     #else
                     .font(.body)
                     #endif
                     .fixedSize(horizontal: false, vertical: true)
+                    #if os(macOS)
                     .padding(.top, JournalStyle.Space.small)
+                    #else
+                    .padding(.top, JournalStyle.Space.medium)
+                    #endif
+                    .padding(.horizontal, JournalStyle.Space.tight)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: JournalStyle.Space.tight) {
-                    Button(action: showSource) {
-                        ViewThatFits(in: .horizontal) {
-                            sourceLabel(item.entryDay)
-                            sourceLabel("原文")
-                            Image(systemName: JournalIcon.journal).frame(minWidth: 32)
-                        }
-                        .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.hint)
-                        .frame(minHeight: JournalStyle.actionHeight).contentShape(Rectangle())
+                #if os(macOS)
+                sourceButton
+                #else
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: JournalStyle.Space.tight) {
+                        sourceButton.fixedSize()
+                        Spacer(minLength: 0)
+                        scheduleButton.fixedSize().disabled(disabled)
                     }
-                    .buttonStyle(.plain).journalHover().help("查看原文")
-                    .accessibilityLabel("查看 \(item.entryDay) 的原文，\(title)")
-                    .accessibilityIdentifier("todo.source")
-                    Spacer(minLength: 0)
-                    scheduleButton.disabled(disabled).layoutPriority(1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        sourceButton
+                        scheduleButton.disabled(disabled)
+                    }
                 }
+                #endif
             }
+            #if os(macOS)
+            scheduleButton.fixedSize()
+                .disabled(disabled)
+                .popover(isPresented: Binding(
+                    get: { scheduling == item },
+                    set: { if !$0 && scheduling == item { scheduling = nil } }
+                ), arrowEdge: .trailing) {
+                    TodoSchedule(item: item)
+                }
+                .padding(.top, JournalStyle.Space.small)
+            #endif
         }
-        .padding(.leading, JournalStyle.Space.tight).padding(.trailing, JournalStyle.Space.medium)
-        .padding(.vertical, JournalStyle.Space.tight)
-        .paperSurface(radius: JournalStyle.Radius.button)
+        .padding(.vertical, JournalStyle.Space.small)
+        .padding(.trailing, JournalStyle.Space.small)
+        .overlay(alignment: .bottom) {
+            Color.hairline.frame(height: 1)
+                .padding(.leading, JournalStyle.rowHeight + 2 * JournalStyle.Space.tight)
+        }
     }
 
     private var scheduleButton: some View {
-        Button(action: schedule) {
+        let fill = group == .overdue ? Color.cautionPanel : group == .today ? .selection : Color.panel
+        let radius = JournalStyle.Radius.row
+        return Button { scheduling = item } label: {
             HStack(spacing: JournalStyle.Space.tight) {
-                Image(systemName: item.todo.day == nil ? "calendar.badge.plus" : JournalIcon.calendar)
-                Text(verbatim: scheduleLabel).monospacedDigit().lineLimit(1).minimumScaleFactor(0.82)
+                Image(systemName: item.todo.day == nil ? JournalIcon.schedule : JournalIcon.calendar)
+                    .environment(\.locale, Locale(identifier: "en_US"))
+                Text(verbatim: scheduleLabel).monospacedDigit().lineLimit(1)
             }
-            .font(JournalStyle.TypeStyle.caption).foregroundStyle(group.color)
-            .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: 28)
-            .background(group == .overdue ? Color.cautionPanel : group == .today ? .selection : .panel,
-                        in: RoundedRectangle(cornerRadius: JournalStyle.Radius.tool))
-            .frame(minHeight: JournalStyle.actionHeight).contentShape(Rectangle())
+            .font(JournalStyle.TypeStyle.label)
+            .padding(.horizontal, JournalStyle.Space.medium)
+            .foregroundStyle(group.color)
+            .frame(minHeight: JournalStyle.tool)
         }
-        .buttonStyle(.plain).journalHover().help("设置日期和时间")
+        .buttonStyle(JournalActionStyle(radius: radius, hover: group == .overdue ? .caution.opacity(0.08) : .hover,
+                                        pressed: group == .overdue ? .caution.opacity(0.15) : .pressed))
+        .background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .help("设置日期和时间")
         .accessibilityLabel(item.todo.day == nil ? "安排日期" : "修改日期和时间")
         .accessibilityValue(scheduleLabel)
         .accessibilityIdentifier("todo.schedule")
     }
 }
 
-private struct TodoSchedule: View {
+private extension Notebook.OpenTodo {
+    var displayTitle: String {
+        todo.text.isEmpty ? "未命名待办" : String(MarkdownInline.render(todo.text).characters)
+    }
+}
+
+struct TodoSchedule: View {
     @Environment(Notebook.self) private var book
     @Environment(\.dismiss) private var dismiss
     let item: Notebook.OpenTodo
     @State private var date: Date
+    @State private var browsedMonth: Date?
     @State private var hasTime: Bool
     @State private var time: Date
 
@@ -237,71 +287,135 @@ private struct TodoSchedule: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
-            JournalSheetHeader(title: "安排待办") { dismiss() }
-            ScrollView {
-                VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
-                    Text(verbatim: String(MarkdownInline.render(item.todo.text).characters))
-                        .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet).lineLimit(2)
-                    HStack {
-                        Label("日期", systemImage: JournalIcon.calendar)
-                        Spacer()
-                        DatePicker("日期", selection: $date, displayedComponents: .date)
-                            .labelsHidden().datePickerStyle(.compact).accessibilityIdentifier("todo.date")
-                    }
-                    HStack(spacing: JournalStyle.Space.small) {
-                        shortcut("今天", offset: 0, id: "todo.today")
-                        shortcut("明天", offset: 1, id: "todo.tomorrow")
-                    }
-                    Divider()
-                    HStack {
-                        Toggle("指定时间", isOn: $hasTime)
-                            .toggleStyle(.switch).accessibilityIdentifier("todo.has-time")
-                        Spacer(minLength: 0)
-                        if hasTime {
-                            DatePicker("时间", selection: $time, displayedComponents: .hourAndMinute)
-                                .datePickerStyle(.compact).labelsHidden().accessibilityIdentifier("todo.time")
-                        }
-                    }
-                    .frame(minHeight: JournalStyle.rowHeight)
-                }
-                .font(JournalStyle.TypeStyle.label)
-                .journalScrollContent()
-            }.scrollBounceBehavior(.basedOnSize)
-            HStack {
-                if item.todo.day != nil {
-                    Button("清除安排") {
-                        book.scheduleTodo(item, day: nil, time: nil)
-                        dismiss()
-                    }
-                    .buttonStyle(.plain).foregroundStyle(Color.quiet)
-                    .accessibilityIdentifier("todo.clear")
-                }
-                Spacer()
-                Button("保存") {
-                    book.scheduleTodo(item, day: CalendarDay.key(date), time: hasTime ? JournalDate.clock(time) : nil)
-                    dismiss()
-                }
-                .buttonStyle(JournalButton()).keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("todo.save")
+        VStack(spacing: JournalStyle.Space.medium) {
+            HStack(spacing: JournalStyle.Space.small) {
+                Text(verbatim: item.displayTitle)
+                    .font(JournalStyle.TypeStyle.section)
+                    .lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(item.displayTitle).accessibilityAddTraits(.isHeader)
+                ToolButton(icon: JournalIcon.close, label: "取消", size: 14) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("todo.cancel")
             }
-            .disabled(book.readOnly || !book.canNavigate || book.syncing)
+            #if os(macOS)
+            dateControls
+            #else
+            ViewThatFits(in: .vertical) {
+                dateControls.fixedSize(horizontal: false, vertical: true)
+                ScrollView { dateControls }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
+            }
+            #endif
+            timeControls
+            actions
         }
         .environment(\.calendar, CalendarDay.calendar)
-        .foregroundStyle(Color.ink).padding(20).sheetSize(388, 322)
-        .presentationDetents([.height(370), .large])
+        .foregroundStyle(Color.ink).tint(Color.leaf)
+        #if os(macOS)
+        .frame(width: JournalStyle.Schedule.contentWidth)
+        .journalPopover()
+        .fixedSize(horizontal: true, vertical: true)
+        #else
+        .padding(.horizontal, JournalStyle.Space.regular)
+        .padding(.top, JournalStyle.Space.large).padding(.bottom, JournalStyle.Space.small)
+        .frame(maxWidth: JournalStyle.panelWidth, maxHeight: .infinity, alignment: .top)
+        .presentationBackground(Color.canvas)
+        .presentationDetents([.height(JournalStyle.Schedule.sheetHeight), .large])
+        .presentationDragIndicator(.visible)
+        #endif
         .accessibilityElement(children: .contain).accessibilityIdentifier("todo.editor")
+    }
+
+    private var dateControls: some View {
+        VStack(spacing: JournalStyle.Space.small) {
+            HStack(spacing: JournalStyle.Space.tight) {
+                shortcut("今天", offset: 0, id: "todo.today")
+                shortcut("明天", offset: 1, id: "todo.tomorrow")
+                shortcut("一周后", offset: 7, id: "todo.week")
+            }
+            .padding(JournalStyle.Space.tight)
+            .background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+            CalendarMonth(month: browsedMonth ?? date, browsedMonth: $browsedMonth,
+                          today: CalendarDay.key(Date()), selected: CalendarDay.key(date),
+                          mode: .schedule, compactHeader: true) { key in
+                if let value = CalendarDay.date(key) { select(value) }
+            }
+        }
+    }
+
+    private var timeControls: some View {
+        HStack(spacing: JournalStyle.Space.small) {
+            Label("指定时间", systemImage: JournalIcon.clock)
+                .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.quiet)
+                .fixedSize()
+            Spacer(minLength: 0)
+            if hasTime {
+                DatePicker("时间", selection: $time, displayedComponents: .hourAndMinute)
+                    #if os(macOS)
+                    .datePickerStyle(.field)
+                    #else
+                    .datePickerStyle(.compact)
+                    #endif
+                    .labelsHidden().accessibilityIdentifier("todo.time")
+            }
+            Toggle("指定时间", isOn: $hasTime)
+                .labelsHidden().toggleStyle(.switch)
+                #if os(macOS)
+                .controlSize(.small)
+                #endif
+                .accessibilityIdentifier("todo.has-time")
+        }
+        .frame(minHeight: JournalStyle.rowHeight)
+        .padding(.horizontal, JournalStyle.Space.tight)
+        .padding(.top, JournalStyle.Space.small)
+        .overlay(alignment: .top) { Color.hairline.frame(height: 1) }
+    }
+
+    private var actions: some View {
+        HStack(spacing: JournalStyle.Space.small) {
+            if item.todo.day != nil {
+                Button {
+                    dismiss()
+                    book.scheduleTodo(item, day: nil, time: nil)
+                } label: {
+                    Text("清除安排").font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
+                        .padding(.horizontal, JournalStyle.Space.small)
+                        .frame(minHeight: JournalStyle.actionHeight)
+                }
+                .buttonStyle(JournalActionStyle())
+                .accessibilityIdentifier("todo.clear")
+            }
+            Button {
+                dismiss()
+                book.scheduleTodo(item, day: CalendarDay.key(date), time: hasTime ? JournalDate.clock(time) : nil)
+            } label: {
+                let year = !CalendarDay.calendar.isDate(date, equalTo: Date(), toGranularity: .year)
+                Text("安排在" + JournalDate.heading(date, year: year) + " · " + JournalDate.weekday(date))
+                    .lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(JournalButton()).keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier("todo.save")
+        }
+        .disabled(book.readOnly || !book.canNavigate || book.syncing)
+    }
+
+    private func select(_ value: Date) {
+        date = value
+        browsedMonth = nil
     }
 
     private func shortcut(_ title: String, offset: Int, id: String) -> some View {
         let value = CalendarDay.calendar.date(byAdding: .day, value: offset, to: Date()) ?? Date()
         let selected = CalendarDay.calendar.isDate(date, inSameDayAs: value)
-        return Button { date = value } label: {
-            Text(verbatim: title).foregroundStyle(selected ? Color.leaf : .quiet)
-                .padding(.horizontal, JournalStyle.Space.medium).frame(minHeight: JournalStyle.tool)
-                .background(selected ? Color.selection : .paper, in: Capsule())
+        return Button { select(value) } label: {
+            Text(verbatim: title).font(JournalStyle.TypeStyle.label)
+                .foregroundStyle(selected ? Color.leaf : .quiet)
+                .frame(maxWidth: .infinity, minHeight: JournalStyle.tool)
         }
-        .buttonStyle(.plain).accessibilityIdentifier(id)
+        .buttonStyle(JournalActionStyle(selected: selected)).accessibilityIdentifier(id)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(JournalDate.label(CalendarDay.key(value), today: CalendarDay.key(Date())))
     }
 }
