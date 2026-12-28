@@ -1,55 +1,85 @@
 <p align="center"><img src="Site/assets/mark.png" width="72" alt="Banana Journal"></p>
 <h1 align="center">Banana Journal · 蕉记</h1>
-<p align="center">Jot down a thought today. Follow its links to see where it takes you.</p>
-<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://banana-journal.pages.dev/?lang=en#demo">Try the demo</a> · <a href="https://banana-journal.pages.dev/?lang=en#video">Watch the video (1:03)</a> · <a href="https://github.com/crazywoola/banana-journal/releases/latest">Download for Mac</a> · <a href="Docs/Guide.md">Detailed guide in Chinese</a></p>
+<p align="center">
+  <a href="README.md">中英对照 · Bilingual README</a> · <a href="https://github.com/crazywoola/banana-journal/releases/latest">Download for Mac</a> · <a href="https://banana-journal.pages.dev/?lang=en#demo">Try the demo</a> · <a href="https://banana-journal.pages.dev/?lang=en#video">Watch the video (1:03)</a> · <a href="Docs/Guide.md">Guide in Chinese</a>
+</p>
+<p align="center"><a href="https://buymeacoffee.com/pinkbanana">☕ Buy Me a Coffee</a></p>
 
-![Hills and a small house](Site/assets/hills.png)
+**Banana Journal (蕉记)** is a free, open-source Markdown journal app built natively for Mac and iPhone. It’s available under the [MIT license](LICENSE). Write and search offline without an account. The app saves one Markdown file per day on your device. Link entries across days and follow backlinks to see how an idea developed.
 
-Banana Journal is a native journal for Mac and iPhone. Write offline without an account. Each day lives in a readable Markdown file. A rebuildable SQLite index powers search. Connect your own iCloud Drive folder to use the same library on another device. The app interface is currently in Simplified Chinese.
+![A cottage in the hills](Site/assets/hills.png)
 
-## What’s new in [v1.4.1](https://github.com/crazywoola/banana-journal/releases/tag/v1.4.1)
+## Installation
 
-- **Calendar** · A dot marks each day with an entry. Tap anywhere in a date’s cell, even in the sixth row on iPhone.
-- **Appearance** · Preview Light, Dark, or System while Settings is open.
-- **Editor** · The toolbar sits apart from your text, and the active field is easier to spot as you write or search.
+The app interface is in Simplified Chinese. These instructions use the labels you’ll see on screen. Reloading the web demo clears its entries.
 
-[Watch *A walk by the river* with English subtitles](https://banana-journal.pages.dev/?lang=en#video) · [Download MP4](https://banana-journal.pages.dev/assets/intro-zh.mp4) · [English subtitles](https://banana-journal.pages.dev/assets/intro-en.vtt)
+- **Mac · macOS 14+** — [Download the universal DMG](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg) for Apple silicon or Intel. Quit the previous version, open the DMG and drag 蕉记 into Applications.
+- **iPhone · iOS 17+** — Use Xcode on a Mac to [build and install the iPhone app](#build-from-source).
 
-## Install
+**Verify the download** · Save the [SHA-256 checksum](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg.sha256) next to the DMG. Run this command in that folder and look for `OK` before installing.
 
-- **Mac** · Requires macOS 14 or later on Apple silicon or Intel. Download the [1.4.1 universal disk image](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg) and its [SHA-256 checksum](https://github.com/crazywoola/banana-journal/releases/download/v1.4.1/BananaJournal-1.4.1-universal.dmg.sha256). In your download directory, run `shasum -a 256 -c BananaJournal-1.4.1-universal.dmg.sha256` and look for OK. Quit any previous version, open the DMG and drag 蕉记 into Applications.
-- **Updates** · Users of 1.3 or earlier must install once by hand. Starting with 1.4, choose 蕉记 → 检查更新… to check GitHub Releases. Enable 自动检查更新 for periodic checks. Automatic checks are off by default, and installation requires confirmation.
-- **iPhone** · Requires iOS 17 or later and Xcode. See [Build from source](#build-from-source) below.
+```sh
+shasum -a 256 -c BananaJournal-1.4.1-universal.dmg.sha256
+```
+
+**Mac updates** · If you’re on 1.3 or earlier, install once by hand. From 1.4 onward, choose 蕉记 → 检查更新… to check GitHub Releases. Automatic checks are off by default. Installation requires confirmation.
 
 ## Write your first entry
 
-1. Choose 先在本机使用 for local storage, or create a private journal folder on iCloud Drive. On a second device, choose 连接已有文件夹 and select the same folder.
-2. Type “Walked around the lake at sunset. #walk [[Lake]]”. Press ⌘ Return or tap 记录 to save. Return inserts a line break. Use the pencil to edit in place.
-3. In another entry, choose 引用日记 and search for “sunset”. Save, then follow 引用 to the source and 被引用 to later mentions. The topic view and knowledge graph show connections across entries.
+1. **Choose storage.** Select 先在本机使用 to start offline. You can connect iCloud Drive later.
+2. **Save a thought.** Type `Next time, catch the sunset here. #walk [[Lake]]`. Tap 记录 or press ⌘ Return to save. Return adds a line break. Tap the pencil to edit.
+3. **Link a follow-up.** When you write “Finally caught it today,” choose 引用日记, search for “sunset” and select the earlier entry. Save, then follow 引用 to the original. Its 被引用 list links back to the follow-up.
 
-| Task | Where to start |
-| --- | --- |
-| Capture a thought | Use the Mac menu bar, ⌘N for the composer or ⇧⌘F for focused writing. Use ⌘+ and ⌘− to change type size. Native text input, system dictation and Markdown preview are supported. |
-| Find a note | Press ⌘F and filter by date, mood, star or topic. Manage nested tags, remove a tag from many entries or move selected entries to Trash. |
-| Import Logseq | In settings, select 导入 Logseq 日记. Choose the graph or its journals folder. Review the proposed changes before importing. The original Markdown and Org files stay untouched. |
-| Revisit a thought | 发现 suggests connections locally. Optional 关联洞察 lets you review the selected text before sending it to OpenAI or DeepSeek. |
-| Migrate or recover | Export Markdown for reading. Use JSON or a SQLite export to preserve entry IDs, links and Trash. Restore a BAK as copies while keeping the current versions. Rebuild the index after editing Markdown externally. |
+## Writing and review
 
-## Files and privacy
+- **Quick capture** · Write from the Mac menu bar. Press ⌘N to focus the editor in the main window. Press ⇧⌘F to enter focus mode, where ⌘+ and ⌘− resize the text. System dictation and Markdown preview are available.
+- **Full-text search** · Press ⌘F or tap the magnifying glass. Separate words with spaces to match all of them. Filter by date, mood, star and topic.
+- **Topics and knowledge graph** · Open `#walk` or `[[Lake]]` to find related entries. The graph connects topics that appear together. Use 标签管理 to manage nested tags, remove tags in bulk or move entries to Trash.
+- **Weekly review** · Start a task with `- [ ]` to add it to your to-do list. Open 一周回顾 to revisit the past seven days of entries, topics and tasks.
 
-- Markdown, SQLite and exports are plain text. Choose a private folder. iCloud keeps daily files in `Journals/`, per-device database snapshots in `Database/` and up to three previous snapshots per device in `Backups/`. Sync merges snapshots. Edit local journals and preserve the comment separators.
-- In 设置 → 关联洞察, each provider has a separate local Keychain item and model choice. Select a preset, enter a model ID or fetch text model candidates from the provider. Fetching models sends no entries. Only after your confirmation do the selected dates and text go to the chosen provider. API charges may apply.
-- In 设置 → 重置工作区, export a JSON backup first if needed. Typing `RESET` and confirming permanently removes the current device's entries, Trash, drafts and index. It disconnects iCloud and leaves cloud copies and other devices intact. Reconnecting restores entries. You can also opt to remove local API keys.
+## FAQ
+
+### How do I edit my Markdown files?
+
+Banana Journal saves each day’s entries in a local `YYYY-MM-DD.md` file. You can rebuild the SQLite search index at any time. On Mac, choose 设置 → 日记与迁移 → 在访达中打开日记 to open the folder in Finder. On iPhone, go to Files → On My iPhone → 蕉记 → Journals. Keep the HTML comments between entries when editing, then choose 重新读取 Markdown to reload your changes.
+
+### How do I sync Mac and iPhone?
+
+Choose [在 iCloud 创建日记库](Docs/Guide.md#icloud-文件与历史版本) on one device and pick a private iCloud Drive location. On the other, choose 连接已有文件夹 and select the same 蕉记 folder. Devices merge SQLite snapshots in `Database/`. The Markdown files in iCloud’s `Journals/` folder are one-way backups. Make edits in your local files. Each device keeps up to three previous snapshots in `Backups/`.
+
+### Can I import Logseq journals?
+
+Yes. In [设置 → 导入 Logseq 日记](Docs/Guide.md#文件与迁移), choose your graph or its `journals/` folder. Review the entries before confirming the import. Each top-level block in a Markdown or Org journal becomes an entry. The importer leaves the original files untouched. It skips attachments and remote images.
+
+### What does the app send to AI providers?
+
+发现 (Discover) finds related entries on your device without an API key. For optional AI insights, enter your OpenAI or DeepSeek key in [设置 → 关联洞察](Docs/Guide.md#发现与关联洞察). Each key stays in a separate local Keychain item. You can choose a preset, enter a model ID or fetch a list of models without sending any entries. The app sends the dates and text of selected entries to your provider only after you review and confirm them. API charges may apply.
+
+### How do I back up or move my journal?
+
+**The app does not encrypt journal files, SQLite databases or exports. Keep them in a private folder.** Export a single Markdown file for reading. For migration, export JSON or SQLite to preserve entry IDs, links and Trash. Restoring a previous version with 从 BAK 找回旧版本 adds a copy and keeps the current entry.
+
+### Does resetting delete iCloud backups?
+
+No. You can export JSON first in 设置 → 重置工作区. Typing `RESET` and confirming permanently clears local entries, Trash, drafts and the index. You can also remove local API keys. Reset disconnects iCloud and leaves cloud copies and other devices intact. Reconnecting merges the old entries back in.
+
+## What’s new in [v1.4.1](https://github.com/crazywoola/banana-journal/releases/tag/v1.4.1)
+
+A dot marks each day with an entry. Tap anywhere in a date’s cell, including the sixth row on iPhone. Preview System, Light or Dark appearance in Settings. The editor separates the toolbar from your text and highlights the active field as you write or search.
+
+[Watch *A walk by the river* with English subtitles](https://banana-journal.pages.dev/?lang=en#video) · [Download MP4](https://banana-journal.pages.dev/assets/intro-zh.mp4) · [English subtitles](https://banana-journal.pages.dev/assets/intro-en.vtt)
 
 ## Build from source
 
-Open [BananaJournal.xcodeproj](BananaJournal.xcodeproj). The first build downloads Sparkle for Mac updates. Development requires no API keys. XcodeGen is only needed when changing the project structure.
+Open [BananaJournal.xcodeproj](BananaJournal.xcodeproj). The first build downloads Sparkle for Mac updates. You can build without API keys. You only need XcodeGen when changing the project structure.
 
 | Target | Scheme and steps |
 | --- | --- |
-| Mac | Choose BananaJournalMac and My Mac, then press ⌘R. Alternatively run `Scripts/build-mac.sh` for a local build. |
-| iPhone Simulator | Select BananaJournalIOS and an installed iPhone simulator. Press ⌘R to run or ⌘U to test. |
-| Physical iPhone | Sign in to Xcode, trust the connected device and enable Developer Mode. Enable automatic signing for BananaJournalIOS, select your team and use a unique bundle ID if necessary. Select the phone and press ⌘R. Keep team settings in the ignored `Config/Signing.local.xcconfig`. |
+| Mac | Select BananaJournalMac and My Mac, then press ⌘R. Alternatively, run `Scripts/build-mac.sh`. |
+| iPhone Simulator | Choose BananaJournalIOS and an installed iPhone simulator. Press ⌘R to run or ⌘U to test. |
+| Physical iPhone | Sign in to Xcode with your Apple Account, connect and trust the phone, then enable Developer Mode. Enable automatic signing for BananaJournalIOS, select your team and use a unique bundle ID if needed. Select the phone and press ⌘R. |
+
+Keep your local signing settings in `Config/Signing.local.xcconfig`, which Git ignores. See the [signing guide](CONTRIBUTING.md#签名和发布).
 
 ```sh
 swift test
@@ -58,4 +88,4 @@ Scripts/test-editor.sh
 python3 Scripts/check-secrets.py --all
 ```
 
-[Contributing](CONTRIBUTING.md) · [Release changes and tests](Docs/Changes-1.4.md) · [Design](Docs/Design.md) · [Security](SECURITY.md) · [Release process](Docs/Release.md) · [MIT](LICENSE) · [Sparkle license](Docs/Sparkle-LICENSE.txt)
+[Contributing](CONTRIBUTING.md) · [Changes and tests](Docs/Changes-1.4.md) · [Design](Docs/Design.md) · [Security](SECURITY.md) · [Release process](Docs/Release.md) · [MIT](LICENSE) · [Sparkle license](Docs/Sparkle-LICENSE.txt)
