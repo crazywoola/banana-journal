@@ -9,6 +9,7 @@ struct OrganizePanel: View {
     @State private var ideas: JournalSuggestions?
     @State private var selected = [String]()
     @State private var showingInsights = false
+    @State private var outline: JournalEntry?
     @State private var topic = ""
     @State private var next = ""
     @State private var issue = ""
@@ -41,20 +42,22 @@ struct OrganizePanel: View {
                         .lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
                         .padding(JournalStyle.Space.regular)
                         .background(Color.panel, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
-                    let noText = entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    Button { showingInsights = true } label: {
+                    if !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         HStack(spacing: JournalStyle.Space.small) {
-                            Image(systemName: JournalIcon.insights)
-                            Text("关联洞察").fontWeight(.medium)
-                            Spacer()
-                            Text("发送前确认").font(JournalStyle.TypeStyle.caption)
-                            Image(systemName: JournalIcon.forward).font(.caption)
+                            Button { outline = entry } label: {
+                                Label("AI 整理", systemImage: JournalIcon.organizeAI)
+                                    .frame(maxWidth: .infinity, minHeight: JournalStyle.actionHeight)
+                            }
+                            .help("从完整原文提炼摘要与分节要点")
+                            Button { showingInsights = true } label: {
+                                Label("关联洞察", systemImage: JournalIcon.insights)
+                                    .frame(maxWidth: .infinity, minHeight: JournalStyle.actionHeight)
+                            }
+                            .help("选择相关记录，分析它们之间的联系")
                         }
-                        .padding(JournalStyle.Space.medium).foregroundStyle(Color.leaf)
-                        .frame(minHeight: JournalStyle.rowHeight)
+                        .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.leaf)
+                        .buttonStyle(JournalActionStyle(selected: true, radius: JournalStyle.Radius.button))
                     }
-                    .buttonStyle(JournalActionStyle(selected: true, radius: JournalStyle.Radius.button))
-                    .accessibilityLabel("关联洞察").disabled(noText).opacity(noText ? 0.5 : 1)
                     if let ideas {
                         Text(ideas.tip).foregroundStyle(Color.leaf).lineSpacing(4)
                         if !ideas.tags.isEmpty {
@@ -108,6 +111,7 @@ struct OrganizePanel: View {
             }.padding(.horizontal, JournalStyle.sheetInset).padding(.vertical, JournalStyle.Space.regular)
         }
         .background(Color.canvas).foregroundStyle(Color.ink).sheetSize(480, 584)
+        .sheet(item: $outline) { LongRecordPanel(entry: $0) }
         .sheet(isPresented: $showingInsights) { InsightPanel(entry: entry) }
         .task {
             let all = book.entries

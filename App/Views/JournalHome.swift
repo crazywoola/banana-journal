@@ -17,25 +17,16 @@ struct JournalHome: View {
             if book.showSetup {
                 LibrarySetup { importNow = true }
             } else {
-                HStack(spacing: 0) {
-                    #if os(macOS)
-                    if !book.writing { Sidebar() }
-                    #endif
-                    if book.activePage == .journal {
-                        VStack(spacing: 0) {
-                            #if os(iOS)
-                            if !book.writing { mobileBar.disabled(book.editing != nil) }
-                            #endif
-                            GeometryReader { viewport in
-                                journal.environment(\.writingHeight, viewport.size.height)
-                            }
-                        }
-                    } else {
-                        GeometryReader { bounds in
-                            workspace(width: bounds.size.width)
-                        }
+                #if os(macOS)
+                GeometryReader { window in
+                    HStack(spacing: 0) {
+                        if !book.writing { ResizableSidebar(windowWidth: window.size.width) }
+                        mainColumn
                     }
                 }
+                #else
+                mainColumn
+                #endif
             }
         }
         .background(Color.canvas.ignoresSafeArea())
@@ -49,6 +40,9 @@ struct JournalHome: View {
         }
         #endif
         .foregroundStyle(Color.ink)
+        .onChange(of: book.feed) {
+            if case .topic(let name) = book.feed { graphCenter = name }
+        }
         .onChange(of: book.showSetup) {
             if !book.showSetup && importNow { book.showSettings = true }
         }
@@ -72,6 +66,23 @@ struct JournalHome: View {
         .alert("蕉记", isPresented: Binding(get: { book.problem != nil }, set: { if !$0 { book.problem = nil } })) {
             Button("知道了") { book.problem = nil }
         } message: { Text(book.problem ?? "") }
+    }
+
+    @ViewBuilder private var mainColumn: some View {
+        if book.activePage == .journal {
+            VStack(spacing: 0) {
+                #if os(iOS)
+                if !book.writing { mobileBar.disabled(book.editing != nil) }
+                #endif
+                GeometryReader { viewport in
+                    journal.environment(\.writingHeight, viewport.size.height)
+                }
+            }
+        } else {
+            GeometryReader { bounds in
+                workspace(width: bounds.size.width)
+            }
+        }
     }
 
     private var readingInset: CGFloat {

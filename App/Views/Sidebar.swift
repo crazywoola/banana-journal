@@ -1,6 +1,107 @@
 import SwiftUI
 import JournalCore
 
+#if os(macOS)
+/// Constrain the visible width to this window without overwriting the user's
+/// preferred width when a window shrinks, the rail collapses, or writing starts.
+struct ResizableSidebar: View {
+    @Environment(Notebook.self) private var book
+    @AppStorage("sidebarWidth") private var preferred = Double(JournalStyle.sidebar)
+    @State private var drag: CGFloat?
+    @State private var hovering = false
+    let windowWidth: CGFloat
+
+    private func constrained(_ value: CGFloat) -> CGFloat {
+        let limits = JournalStyle.sidebarLimits
+        let available = windowWidth - JournalStyle.sidebarDetailMinimum
+        return max(limits.lowerBound, min(value.rounded(), limits.upperBound, available))
+    }
+
+    private var restingWidth: CGFloat { constrained(preferred.isFinite ? preferred : JournalStyle.sidebar) }
+
+    var body: some View {
+        let width = constrained(restingWidth + (drag ?? 0))
+        Sidebar()
+            .frame(width: book.sidebarHidden ? JournalStyle.compactSidebar : width)
+            .overlay(alignment: .trailing) {
+                if book.sidebarHidden {
+                    Color.hairline.frame(width: 1)
+                } else {
+                    handle(width: width)
+                }
+            }
+    }
+
+    private func handle(width: CGFloat) -> some View {
+        let active = hovering || drag != nil
+        return Rectangle().fill(active ? Color.leaf.opacity(0.69) : Color.hairline)
+            .frame(width: active ? 2 : 1)
+            .frame(width: JournalStyle.sidebarHandle, alignment: .trailing)
+            .overlay {
+                SidebarDivider(offset: $drag, resize: { preferred = constrained(restingWidth + $0) },
+                               reset: { preferred = JournalStyle.sidebar })
+            }
+            .onHover { hovering = $0 }
+            .onDisappear { hovering = false; drag = nil }
+            .help("拖动调整侧边栏宽度，双击恢复默认")
+            .accessibilityElement()
+            .accessibilityIdentifier("sidebar.resize")
+            .accessibilityLabel("侧边栏宽度")
+            .accessibilityValue("\(Int(width)) 点")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: preferred = constrained(width + JournalStyle.Space.regular)
+                case .decrement: preferred = constrained(width - JournalStyle.Space.regular)
+                @unknown default: break
+                }
+            }
+            .accessibilityAction(named: "恢复默认宽度") { preferred = JournalStyle.sidebar }
+    }
+}
+
+/// AppKit owns cursor transitions, including when the divider disappears.
+private struct SidebarDivider: NSViewRepresentable {
+    @Binding var offset: CGFloat?
+    let resize: (CGFloat) -> Void
+    let reset: () -> Void
+
+    final class DividerView: NSView {
+        var actions: SidebarDivider?
+        private var start: CGFloat?
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func resetCursorRects() {
+            if #available(macOS 15, *) {
+                addCursorRect(bounds, cursor: .columnResize)
+            } else {
+                addCursorRect(bounds, cursor: .resizeLeftRight)
+            }
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 { actions?.reset(); start = nil }
+            else { start = event.locationInWindow.x }
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            if let start { actions?.offset = event.locationInWindow.x - start }
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            if let start, actions?.offset != nil {
+                actions?.resize(event.locationInWindow.x - start)
+            }
+            actions?.offset = nil
+            start = nil
+        }
+    }
+
+    func makeNSView(context: Context) -> DividerView { DividerView() }
+    func updateNSView(_ view: DividerView, context: Context) { view.actions = self }
+}
+#endif
+
 struct Sidebar: View {
     @Environment(Notebook.self) private var book
     @FocusState private var searching: Bool
@@ -45,20 +146,19 @@ struct Sidebar: View {
                     Spacer(minLength: 0)
                 } else {
                     navigation
+                    separator
                 }
                 row(JournalIcon.trash, "回收站", selected: selected(.trash)) { book.select(.trash) }
-                separator
+                if compact { separator }
                 footer
             }
             .disabled(book.editing != nil || book.savingBatch || book.composingText)
         }
         .foregroundStyle(Color.ink)
-        .padding(.horizontal, JournalStyle.Space.regular)
+        .padding(.horizontal, compact ? JournalStyle.Space.regular : JournalStyle.sidebarInset)
         .padding(.bottom, JournalStyle.Space.medium)
         #if os(macOS)
         .padding(.top, JournalStyle.sidebarTop)
-        .frame(width: compact ? JournalStyle.compactSidebar : JournalStyle.sidebar)
-        .overlay(alignment: .trailing) { Color.hairline.frame(width: 1) }
         #else
         .padding(.top, JournalStyle.sheetInset)
         #endif
@@ -90,7 +190,7 @@ struct Sidebar: View {
                     destinations
                     separator
                     topicHeader
-                    let room = JournalStyle.rowHeight * 3
+                    let room = JournalStyle.sidebarTopicHeight * 3 + JournalStyle.Space.tight
                     ScrollView { topicRows }
                         .padding(.bottom, JournalStyle.Space.tight)
                         .frame(minHeight: room, idealHeight: room, maxHeight: .infinity)
@@ -196,7 +296,7 @@ struct Sidebar: View {
                 topicsOpen.toggle()
             } label: {
                 HStack(spacing: 6) {
-                    Text("常用主题").font(JournalStyle.TypeStyle.caption)
+                    Text("常用主题").font(JournalStyle.TypeStyle.label)
                     Image(systemName: topicsOpen ? JournalIcon.expand : JournalIcon.forward)
                         .font(JournalStyle.menuChevron)
                     Spacer()
@@ -220,16 +320,28 @@ struct Sidebar: View {
             LazyVStack(spacing: 2) {
                 ForEach(book.frequentTopics.prefix(topicLimit), id: \.self) { name in
                     row(book.taggedNames.contains(name) ? JournalIcon.tag : JournalIcon.link, name,
-                        selected: selected(.topic(name)), count: book.topics[name], wraps: true) {
+                        selected: selected(.topic(name)), count: book.topics[name], topic: true) {
                         book.select(.topic(name))
                     }
                 }
                 if topicLimit < book.frequentTopics.count {
                     let remaining = book.frequentTopics.count - topicLimit
-                    row(JournalIcon.expand, "显示更多", count: remaining) {
+                    Button {
                         topicLimit += Self.topicBatchSize
+                    } label: {
+                        HStack(spacing: JournalStyle.Space.small) {
+                            Image(systemName: JournalIcon.expand).font(JournalStyle.menuChevron)
+                                .frame(width: Self.iconWidth)
+                            Text("再显示 \(min(remaining, Self.topicBatchSize)) 个主题")
+                                .font(JournalStyle.TypeStyle.label)
+                        }
+                        .foregroundStyle(Color.quiet)
+                        .padding(.horizontal, JournalStyle.Space.medium)
+                        .frame(maxWidth: .infinity, minHeight: JournalStyle.sidebarTopicHeight, alignment: .leading)
                     }
+                    .buttonStyle(JournalActionStyle())
                     .accessibilityIdentifier("sidebar.topics.more")
+                    .accessibilityLabel("显示更多")
                     .accessibilityValue("还有 \(remaining) 个主题")
                 }
             }
@@ -286,27 +398,31 @@ struct Sidebar: View {
     }
 
     private func row(_ icon: String, _ name: String, selected: Bool = false,
-                     count: Int? = nil, wraps: Bool = false, action: @escaping () -> Void) -> some View {
-        let height = compact ? JournalStyle.compactRowHeight : JournalStyle.rowHeight
+                     count: Int? = nil, topic: Bool = false, action: @escaping () -> Void) -> some View {
+        let navigationHeight = compact ? JournalStyle.compactRowHeight : JournalStyle.rowHeight
+        let height = topic ? JournalStyle.sidebarTopicHeight : navigationHeight
+        let iconSize: CGFloat = topic ? 13 : (compact ? 17 : 16)
         #if os(macOS)
-        // Leave the topic header and calendar reachable even at 535 pt.
-        // Only navigation rows compress. Multiline titles keep their height.
-        let minimum = wraps ? height : JournalStyle.tool - JournalStyle.Space.tight
+        let minimum = topic ? height : JournalStyle.tool - JournalStyle.Space.tight
+        let wraps = false
         #else
         let minimum = height
+        let wraps = topic
         #endif
         return Button(action: action) {
             HStack(alignment: wraps ? .firstTextBaseline : .center, spacing: JournalStyle.Space.small) {
-                Image(systemName: icon).font(.system(size: compact ? 17 : 16, weight: .medium))
+                Image(systemName: icon).font(.system(size: iconSize, weight: .medium))
                     .frame(width: Self.iconWidth).foregroundStyle(selected ? Color.leaf : Color.quiet)
                 if !compact {
                     Text(verbatim: name).font(.system(size: 14, weight: selected ? .semibold : .regular))
-                        .lineLimit(wraps ? nil : 1)
+                        .lineLimit(wraps ? 2 : 1)
+                        .truncationMode(topic && !wraps ? .middle : .tail)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: wraps)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if let count {
-                        Text(String(count)).monospacedDigit().font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+                    if let count, !topic || count > 1 {
+                        Text(String(count)).monospacedDigit().font(JournalStyle.TypeStyle.caption)
+                            .foregroundStyle(selected ? Color.leaf : Color.quiet)
                             .fixedSize()
                     }
                 }

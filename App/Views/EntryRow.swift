@@ -9,6 +9,7 @@ struct EntryRow: View {
     @State private var expanded = false
     @State private var organizing = false
     @State private var insights = false
+    @State private var outline: JournalEntry?
     @State private var sharing = false
     @State private var reference: JournalReference?
 
@@ -73,11 +74,20 @@ struct EntryRow: View {
                     .simultaneousGesture(TapGesture(count: 2).onEnded { edit() })
                 }
                 if isLong {
-                    Button { expanded.toggle() } label: {
-                        Text(expanded ? "收起" : "展开全文")
-                            .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.leaf)
-                            .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+                    HStack(spacing: JournalStyle.Space.small) {
+                        Button { expanded.toggle() } label: {
+                            Text(expanded ? "收起" : "展开全文")
+                                .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+                        }
+                        if entry.deletedAt == nil {
+                            Button { outline = entry } label: {
+                                Label("AI 整理", systemImage: JournalIcon.organizeAI)
+                                    .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+                            }
+                            .accessibilityIdentifier("entry.organize-ai")
+                        }
                     }
+                    .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.leaf)
                     .buttonStyle(JournalActionStyle()).padding(.leading, -JournalStyle.Space.small)
                 }
                 if !entry.media.isEmpty { JournalMediaView(media: entry.media) }
@@ -91,6 +101,7 @@ struct EntryRow: View {
             }
             .contextMenu { actions }
             .sheet(isPresented: $organizing) { OrganizePanel(entry: entry) }
+            .sheet(item: $outline) { LongRecordPanel(entry: $0) }
             .sheet(isPresented: $insights) { InsightPanel(entry: entry) }
             .sheet(isPresented: $sharing) { MemoCard(entry: entry) }
             .sheet(item: $reference) { EntryReferenceReader(reference: $0) }
@@ -136,6 +147,8 @@ struct EntryRow: View {
                 Clipboard.copy(JournalReference.markdown(for: entry))
                 book.message = "引用链接已复制"
             }
+            Button("AI 整理", systemImage: JournalIcon.organizeAI) { outline = entry }
+                .disabled(entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("关联洞察", systemImage: JournalIcon.insights) { insights = true }
                 .disabled(entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("复制 Markdown", systemImage: JournalIcon.copy) { Clipboard.copy(entry.markdownWithMedia) }

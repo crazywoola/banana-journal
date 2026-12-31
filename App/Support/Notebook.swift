@@ -622,7 +622,7 @@ final class Notebook {
         InsightPreferences.reset(in: preferences)
         for key in [syncModeKey, bookmarkKey, childKey, syncDateKey, tagVersionKey, "tagSyntax.v2",
                     "appearance", "writingSize", "writingSerif", "showMenuExtra",
-                    "calendarOpen", "topicsOpen"] {
+                    "calendarOpen", "topicsOpen", "sidebarWidth"] {
             preferences.removeObject(forKey: key)
         }
         preferences.set(false, forKey: setupKey)

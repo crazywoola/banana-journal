@@ -119,7 +119,17 @@ enum JournalStyle {
     #else
     static let topicBrowserSplit = topicSplit
     #endif
-    static let sidebar: CGFloat = 228
+    static let sidebar: CGFloat = 252
+    static let sidebarLimits: ClosedRange<CGFloat> = 208...380
+    static let sidebarHandle: CGFloat = 10
+    static let sidebarInset: CGFloat = 12
+    #if os(macOS)
+    // Leave enough room for both panes of the topic browser at minimum window width.
+    static let sidebarDetailMinimum = topicBrowserSplit + 2 * Space.regular
+    static let sidebarTopicHeight: CGFloat = 31
+    #else
+    static let sidebarTopicHeight: CGFloat = 44
+    #endif
     // Leave room above the rail for the Mac window controls.
     static let compactSidebar: CGFloat = 76
     static let compactRowHeight: CGFloat = 34
@@ -159,6 +169,7 @@ enum JournalIcon {
     static let backlink = "arrow.turn.up.left"
     static let graph = "point.3.connected.trianglepath.dotted"
     static let discovery = "safari"
+    static let organizeAI = "sparkles"
     static let insights = "sparkle.magnifyingglass"
     static let starred = "star.fill"
     static let star = "star"

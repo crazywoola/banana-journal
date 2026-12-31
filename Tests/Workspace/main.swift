@@ -29,7 +29,7 @@ private enum WorkspaceChecks {
     static let old = "former-workspace-marker"
     static let fresh = "new-workspace-marker"
     static let preferencesKeys = ["sync.folder", "sync.date", "sync.createdSubfolder"]
-    static let customSettings = ["appearance", "writingSize", "writingSerif", "calendarOpen", "topicsOpen", "showMenuExtra"]
+    static let customSettings = ["appearance", "writingSize", "writingSerif", "calendarOpen", "topicsOpen", "sidebarWidth", "showMenuExtra"]
 
     static func expect(_ ok: Bool, _ description: String, line: Int = #line) throws {
         guard ok else { throw Failure(description: "line \(line): \(description)") }
@@ -44,6 +44,7 @@ private enum WorkspaceChecks {
         p.set(false, forKey: "writingSerif")
         p.set(true, forKey: "calendarOpen")
         p.set(false, forKey: "topicsOpen")
+        p.set(320, forKey: "sidebarWidth")
         p.set(false, forKey: "showMenuExtra")
         p.set(replica, forKey: "journal.folderSync.replicaID")
         p.set("preserve-me", forKey: "unrelated.setting")
@@ -441,11 +442,82 @@ private enum WorkspaceChecks {
                    book.referenceTarget(a.id) == nil, "Disconnect references on reset")
     }
 
+    static func insightCopies(_ root: URL) async throws {
+        let preferences = prefs()
+        let book = Notebook(directory: root, preferences: preferences)
+        let image = root.appending(path: "trail.png")
+        try png.write(to: image)
+        let photo = try JournalMedia.importFile(image, into: book.mediaFolder)
+        let long = JournalEntry(day: day, text: String(repeating: "林间小路一直向北。\n", count: 500) + "终点",
+                                mood: "😌", media: [photo], isStarred: true)
+        let a = JournalEntry(day: "2026-01-02", text: "Café [[Garden]] #seeds")
+        let b = JournalEntry(day: "2026-01-03", text: "Morning walk [[Garden]] #seeds")
+        try expect(book.commit([b, a, long]), "Seed insight sources")
+        book.draft.text = "Unfinished thought"
+        book.draft.day = "2026-01-04"
+        book.draft.mood = "😌"
+        book.flushDraft()
+        let draft = book.draft
+
+        let result = "## 林间散步\n\n- 一路向北"
+        try book.checkInsightSources([long])
+        try book.saveInsightCopy("  " + result + "\n", sources: [long])
+        try book.saveInsightCopy("Planting together", sources: [a, b])
+        try expect(book.entries.count == 5 && book.draft == draft, "Save two separate copies without consuming the draft")
+        try await waitForIndex(book)
+
+        let next = Notebook(directory: root, preferences: preferences)
+        try await waitForIndex(next)
+        guard let organized = next.entries.first(where: { $0.text.hasPrefix(result) }),
+              let graph = next.entries.first(where: { $0.text.hasPrefix("Planting together") }) else {
+            throw Failure(description: "Missing insight copies after relaunch")
+        }
+        try expect(organized.text == result + "\n\n原文  " + JournalReference.markdown(for: long) &&
+                   next.citations(from: organized.id) == [long.id], "Organized copy must link to the exact original")
+        try expect(next.citations(from: graph.id) == [a.id, b.id] && next.citations(to: a.id) == [graph.id] &&
+                   next.citations(to: b.id) == [graph.id], "Graph copy links to both selected sources in review order")
+        try expect(next.referenceTarget(long.id) == long && next.referenceTarget(a.id) == a &&
+                   next.referenceTarget(b.id) == b && next.draft == draft, "Source records and draft must survive relaunch")
+        try expect(try Data(contentsOf: photo.url(in: next.mediaFolder)) == png &&
+                   organized.media.isEmpty && graph.media.isEmpty, "Preserve original media without copying it to AI results")
+
+        func reject(_ sources: [JournalEntry]) throws {
+            do {
+                try next.saveInsightCopy("Stale result", sources: sources)
+                throw Failure(description: "Saved a result for invalid sources")
+            } catch InsightReviewError.changed {}
+            do {
+                try next.checkInsightSources(sources)
+                throw Failure(description: "Approved a request for invalid sources")
+            } catch InsightReviewError.changed {}
+        }
+        do {
+            try next.saveInsightCopy(" \n\t", sources: [long])
+            throw Failure(description: "Saved an empty result containing only a backlink")
+        } catch InsightReviewError.unavailable {}
+        try reject([])
+        // Canonically equivalent strings compare equal in Swift, but these are
+        // different bytes from those reviewed. Change the actual Markdown on disk.
+        let page = next.journalFolder.appending(path: a.day + ".md")
+        let raw = try String(contentsOf: page, encoding: .utf8)
+        let external = raw.decomposedStringWithCanonicalMapping
+        try expect(raw == external && !raw.utf8.elementsEqual(external.utf8), "Fixture must exercise a Unicode change")
+        try external.write(to: page, atomically: true, encoding: .utf8)
+        try reject([b, a])
+        try expect(try Data(contentsOf: page) == Data(external.utf8), "Revalidation overwrote an external edit")
+        try expect(next.change(long.id) { $0.deletedAt = Date() }, "Trash a reviewed long record")
+        try reject([long])
+        try await waitForIndex(next)
+        let disk = JournalDisk(directory: root)
+        try expect(try disk.load().count == 5 && disk.loadDraft() == draft, "Rejected results changed the journal or draft")
+    }
+
+    static let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")!
+
     static func mediaRoundTrip(_ root: URL) async throws {
         let preferences = prefs()
         let book = Notebook(directory: root, preferences: preferences)
         let source = root.deletingLastPathComponent().appending(path: "sample.png")
-        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=")!
         try png.write(to: source)
         let photo = try JournalMedia.importFile(source, into: book.mediaFolder)
         book.markUnpublished([photo])
@@ -624,6 +696,7 @@ private enum WorkspaceChecks {
             try await mediaRoundTrip(root.appending(path: "media-workspace"))
             try await draftMediaRecovery(root.appending(path: "draft-media"))
             try await references(root.appending(path: "references"))
+            try await insightCopies(root.appending(path: "insight-copies"))
             try await resetAndRestart(root.appending(path: "local"))
             try await refusals(root.appending(path: "rejection"), outside: external)
             try await corruptDatabase(root.appending(path: "bad-db"))

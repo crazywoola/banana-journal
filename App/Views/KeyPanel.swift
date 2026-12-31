@@ -215,7 +215,7 @@ struct KeyPanel: View {
 
     private var privacy: some View {
         VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
-            Text("点发送后，所选记录的日期和正文会提交给 \(provider.rawValue)，按 API 用量计费。")
+            Text("确认后，所选日期与正文会发给 \(provider.rawValue)。图谱洞察会附上中心主题，长文可能分次整理并汇总摘要。按 API 用量计费。")
             switch provider {
             case .openAI:
                 privacyLink("OpenAI 数据保留说明 ↗", destination: URL(string: "https://developers.openai.com/api/docs/guides/your-data")!)

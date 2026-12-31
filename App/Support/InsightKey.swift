@@ -104,10 +104,18 @@ enum InsightKey {
     }
 
     static func generate(_ entries: [JournalEntry], prompt: InsightPrompt,
-                         destination: InsightPreferences) async throws -> String {
+                         destination: InsightPreferences, focus: String? = nil) async throws -> String {
         try Task.checkCancellation()
         let key = try read(destination.provider)
         try Task.checkCancellation()
-        return try await JournalInsights.generate(entries, prompt: prompt, apiKey: key, destination: destination)
+        return try await JournalInsights.generate(entries, prompt: prompt, apiKey: key, destination: destination, focus: focus)
+    }
+
+    static func organize(_ plan: LongRecordPlan, destination: InsightPreferences,
+                         progress: @Sendable (Int, Int) async -> Void) async throws -> String {
+        try Task.checkCancellation()
+        let key = try read(destination.provider)
+        try Task.checkCancellation()
+        return try await JournalInsights.organize(plan, apiKey: key, destination: destination, progress: progress)
     }
 }

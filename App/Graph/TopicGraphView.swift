@@ -7,70 +7,47 @@ struct TopicGraphView: View {
     @Binding var graphCenter: String?
     let onSelect: (String) -> Void
 
-    @State private var graph: TopicGraph?
-    @State private var neighborhood: TopicGraph.Neighborhood?
-    @State private var query = ""
-    @FocusState private var searching: Bool
+    private struct Selection: Equatable {
+        var revision: Int
+        var center: String?
+    }
 
-    private var center: String? { neighborhood?.nodes.first?.id }
-    private var keyboardActive: Bool {
+    @State private var graph: TopicGraph?
+    @State private var indexedRevision: Int?
+    @State private var focus: TopicGraph.Focus?
+    @State private var query = ""
+    @State private var browsing = false
+    @State private var reading: JournalReference?
+    private struct Review: Identifiable {
+        let id: String
+        let entries: [JournalEntry]
+    }
+    @State private var review: Review?
+    @State private var organizing: JournalEntry?
+    @FocusState private var searching: Bool
+    private var center: String? { focus?.neighborhood.nodes.first?.id }
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var showList: Bool {
         #if os(iOS)
-        searching
+        browsing || !term.isEmpty || searching
         #else
-        false
+        browsing || !term.isEmpty
         #endif
     }
 
     var body: some View {
         GeometryReader { viewport in
-            if let graph, let neighborhood {
+            if let graph, let focus {
                 if graph.topics.isEmpty {
                     empty
-                } else {
-                    let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let topics = term.isEmpty ? graph.topics : graph.topics.filter { $0.id.localizedStandardContains(term) }
-                    let width = viewport.size.width
-                    if width >= JournalStyle.topicSplit && viewport.size.height >= 290 {
-                        HStack(alignment: .top, spacing: 20) {
-                            diagram(neighborhood, graph: graph)
-                            VStack(spacing: JournalStyle.Space.medium) {
-                                searchField
-                                listHeading(topics.count)
-                                ScrollView {
-                                    rows(topics, graph: graph).journalScrollContent()
-                                }
-                                .id(term)
-                                .scrollBounceBehavior(.basedOnSize)
-                                .scrollDismissesKeyboard(.interactively)
-                            }
-                            .frame(width: min(310, max(208, width * 0.30)))
-                        }
-                    } else {
-                        // Keep search above the keyboard and use one scroll surface for
-                        // the map and list. The diagram folds away during a search.
-                        VStack(spacing: JournalStyle.Space.medium) {
-                            searchField
-                            ScrollViewReader { scroll in
-                                ScrollView {
-                                    VStack(spacing: 10) {
-                                        if !keyboardActive && term.isEmpty {
-                                            diagram(neighborhood, graph: graph)
-                                                .frame(height: min(440, max(288, viewport.size.height * 0.54)))
-                                        }
-                                        listHeading(topics.count)
-                                    }
-                                    .journalScrollContent()
-                                    .id(0)
-                                    .padding(.bottom, JournalStyle.Space.small)
-                                    rows(topics, graph: graph) { scroll.scrollTo(0, anchor: .top) }
-                                }
-                                .onChange(of: searching) { scroll.scrollTo(0, anchor: .top) }
-                                .onChange(of: term) { scroll.scrollTo(0, anchor: .top) }
-                                .scrollBounceBehavior(.basedOnSize)
-                                .scrollDismissesKeyboard(.interactively)
-                            }
-                        }
+                } else if viewport.size.width >= JournalStyle.topicSplit && viewport.size.height >= 310 {
+                    HStack(alignment: .top, spacing: JournalStyle.sheetInset) {
+                        diagram(focus)
+                        column(graph, focus: focus, stacked: false, height: viewport.size.height)
+                            .frame(width: min(352, max(264, viewport.size.width * 0.35)))
                     }
+                } else {
+                    column(graph, focus: focus, stacked: true, height: viewport.size.height)
                 }
             } else {
                 ProgressView("正在整理主题…").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -79,17 +56,24 @@ struct TopicGraphView: View {
         .background(Color.canvas)
         .foregroundStyle(Color.ink)
         .tint(Color.leaf)
-        .task(id: revision) {
-            let work = Task.detached(priority: .userInitiated) { [entries] in
-                TopicGraph(entries: entries)
+        .sheet(item: $review) { InsightPanel(entries: $0.entries, focus: $0.id) }
+        .sheet(item: $reading) { EntryReferenceReader(reference: $0) }
+        .sheet(item: $organizing) { LongRecordPanel(entry: $0) }
+        .task(id: Selection(revision: revision, center: graphCenter)) {
+            let cached = indexedRevision == revision ? graph : nil
+            let work = Task.detached(priority: .userInitiated) { [entries, graphCenter] in
+                let index = cached ?? TopicGraph(entries: entries)
+                try Task.checkCancellation()
+                let name = graphCenter.flatMap { topic in index.topics.contains { $0.id == topic } ? topic : nil }
+                return (index, try index.focus(around: name))
             }
-            let updated = await withTaskCancellationHandler {
-                await work.value
+            let result = await withTaskCancellationHandler {
+                try? await work.value
             } onCancel: { work.cancel() }
-            guard !Task.isCancelled else { return }
-            let current = graphCenter.flatMap { name in updated.topics.contains { $0.id == name } ? name : nil }
-            graph = updated
-            neighborhood = updated.neighborhood(around: current, limit: 10)
+            guard !Task.isCancelled, let result else { return }
+            graph = result.0
+            indexedRevision = revision
+            focus = result.1
         }
     }
 
@@ -106,103 +90,162 @@ struct TopicGraphView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var searchField: some View {
-        JournalSearchField(title: "搜索主题", text: $query, focused: $searching)
-    }
-
-    private func listHeading(_ count: Int) -> some View {
-        HStack(spacing: 0) {
-            Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "全部主题" : "搜索结果")
-                .font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
-            JournalCount(value: count).fixedSize().padding(.leading, JournalStyle.Space.small)
-            Spacer(minLength: JournalStyle.Space.tight)
-            Text("记录数").font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+    private func column(_ graph: TopicGraph, focus: TopicGraph.Focus, stacked: Bool, height: CGFloat) -> some View {
+        VStack(spacing: JournalStyle.Space.medium) {
+            HStack(spacing: JournalStyle.Space.small) {
+                JournalSearchField(title: "搜索主题", text: $query, focused: $searching)
+                Button {
+                    if showList { clearSearch() } else { browsing = true }
+                } label: {
+                    Text(showList ? "返回" : "全部主题")
+                        .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+                        .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.actionHeight)
+                }
+                .buttonStyle(JournalActionStyle()).fixedSize()
+            }
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Color.clear.frame(height: 0).id("top")
+                        if showList {
+                            rows(term.isEmpty ? graph.topics : graph.topics.filter { $0.id.localizedStandardContains(term) })
+                        } else {
+                            if stacked {
+                                diagram(focus)
+                                    .frame(height: min(400, max(262, height * 0.46)))
+                                    .padding(.bottom, JournalStyle.Space.regular)
+                            }
+                            evidence(focus)
+                        }
+                    }
+                    .padding(.trailing, JournalStyle.Space.tight)
+                    .journalScrollContent()
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: term) { scroll.scrollTo("top", anchor: .top) }
+                .onChange(of: showList) { scroll.scrollTo("top", anchor: .top) }
+                .onChange(of: center) { scroll.scrollTo("top", anchor: .top) }
+            }
         }
-        .padding(.leading, JournalStyle.Space.medium)
-        .padding(.trailing, JournalStyle.Space.large)
-        .padding(.top, JournalStyle.Space.tight)
     }
 
-    private func rows(_ topics: [TopicGraph.Topic], graph: TopicGraph, afterFocus: @escaping () -> Void = {}) -> some View {
+    @ViewBuilder private func evidence(_ focus: TopicGraph.Focus) -> some View {
+        HStack(spacing: JournalStyle.Space.small) {
+            Text("关联记录").font(JournalStyle.TypeStyle.section).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if !focus.entries.isEmpty, let center {
+                Button { review = Review(id: center, entries: focus.entries) } label: {
+                    Label("AI 洞察", systemImage: JournalIcon.insights)
+                }
+                .buttonStyle(JournalButton()).fixedSize()
+                .accessibilityIdentifier("graph.insights")
+                .accessibilityHint("先查看选中的 \(focus.entries.count) 条记录，确认后才会发送")
+            }
+        }
+        .padding(.bottom, JournalStyle.Space.small)
+        if !focus.entries.isEmpty {
+            Text("本机选出 \(focus.entries.count) 条，发送前可调整。")
+                .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.quiet)
+                .padding(.bottom, JournalStyle.Space.small)
+            ForEach(focus.entries) { item in
+                source(item, reasons: focus.reasons[item.id] ?? [])
+            }
+        } else if focus.longEntry == nil {
+            Text("还没有适合分析的正文。可查看这个主题的全部记录，或换个主题。")
+                .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet).lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let long = focus.longEntry {
+            Button { organizing = long } label: {
+                VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                    HStack {
+                        Label("AI 整理长记录", systemImage: JournalIcon.organizeAI)
+                            .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.leaf)
+                        Spacer()
+                        Image(systemName: JournalIcon.forward).font(.caption).foregroundStyle(Color.quiet)
+                    }
+                    Text(verbatim: long.day + "  ·  " + TopicGraph.excerpt(long.text))
+                        .font(JournalStyle.TypeStyle.body).lineLimit(2).multilineTextAlignment(.leading)
+                    Text("单独整理，不随洞察发送").font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+                }.padding(JournalStyle.Space.medium)
+            }
+            .buttonStyle(JournalActionStyle(selected: true, radius: JournalStyle.Radius.button))
+            .padding(.top, JournalStyle.Space.medium)
+        }
+    }
+
+    private func source(_ item: JournalEntry, reasons: [String]) -> some View {
+        Button { reading = JournalReference(item.id) } label: {
+            VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                HStack(spacing: JournalStyle.Space.small) {
+                    Text(verbatim: item.day).monospacedDigit().fixedSize()
+                    if let name = reasons.first {
+                        Text(verbatim: "·  " + name).lineLimit(1).truncationMode(.middle).foregroundStyle(Color.leaf)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: JournalIcon.viewRecords).font(.caption)
+                }.font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+                Text(verbatim: TopicGraph.excerpt(item.text))
+                    .font(JournalStyle.TypeStyle.body).lineSpacing(3).lineLimit(3).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(JournalStyle.Space.medium)
+        }
+        .buttonStyle(JournalActionStyle(radius: JournalStyle.Radius.row))
+        .accessibilityHint("查看原文").help("查看原文")
+        .overlay(alignment: .bottom) { Color.hairline.frame(height: 1).padding(.horizontal, JournalStyle.Space.medium) }
+    }
+
+    private func rows(_ topics: [TopicGraph.Topic]) -> some View {
         LazyVStack(spacing: JournalStyle.Space.tight) {
             if topics.isEmpty {
-                VStack(spacing: JournalStyle.Space.medium) {
-                    Text("没有匹配的主题").font(.callout).foregroundStyle(Color.quiet)
-                    Button("显示全部", action: clearSearch).buttonStyle(JournalButton(primary: false))
-                }.padding(.vertical, 28)
+                Text("没有匹配的主题").font(.callout).foregroundStyle(Color.quiet).padding()
             }
             ForEach(topics) { topic in
                 let active = center == topic.id
-                HStack(spacing: 0) {
-                    Button {
-                        focus(topic.id, graph: graph)
-                        afterFocus()
-                    } label: {
+                Button { recenter(topic.id) } label: {
+                    HStack(spacing: JournalStyle.Space.medium) {
                         Image(systemName: active ? JournalIcon.center : JournalIcon.neighbor)
-                            .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(active ? Color.leaf : .quiet)
-                            .frame(width: 44, height: 44)
+                        Text(verbatim: topic.id).lineLimit(1).truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("\(topic.count)").font(JournalStyle.TypeStyle.label)
+                            .monospacedDigit().foregroundStyle(Color.quiet)
                     }
-                    .accessibilityLabel("以\(topic.id)为中心")
-                    .accessibilityAddTraits(active ? .isSelected : [])
-                    .help("以此主题为中心")
-                    Button { select(topic.id) } label: {
-                        HStack(spacing: JournalStyle.Space.small) {
-                            Text(verbatim: topic.id)
-                                .font(.system(size: 15, weight: active ? .semibold : .regular))
-                                .foregroundStyle(Color.ink)
-                                .lineLimit(2).multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("\(topic.count)").font(.system(size: 14, design: .rounded))
-                                .monospacedDigit().fixedSize()
-                                .foregroundStyle(active ? Color.linkHover : .quiet)
-                            Image(systemName: JournalIcon.forward).font(.system(size: 10))
-                                .foregroundStyle(active ? Color.leaf : .quiet)
-                        }
-                        .padding(.leading, JournalStyle.Space.tight)
-                        .padding(.trailing, JournalStyle.Space.small)
-                        .frame(minHeight: 44)
-                    }
-                    .accessibilityLabel("\(topic.id)，\(topic.count) 条记录")
-                    .accessibilityHint("查看相关记录")
-                    .help(topic.id)
+                    .font(JournalStyle.TypeStyle.body)
+                    .padding(.horizontal, JournalStyle.Space.medium).frame(minHeight: 44)
                 }
-                // Selection spans the row. Hover and press belong to each action.
-                .buttonStyle(JournalActionStyle())
-                .background(active ? Color.selection : .clear,
-                            in: RoundedRectangle(cornerRadius: JournalStyle.Radius.row, style: .continuous))
+                .buttonStyle(JournalActionStyle(selected: active))
+                .accessibilityLabel("以\(topic.id)为中心")
+                .accessibilityAddTraits(active ? .isSelected : [])
+                .help(topic.id)
             }
         }
     }
 
-    private func diagram(_ model: TopicGraph.Neighborhood, graph: TopicGraph) -> some View {
-        VStack(spacing: 0) {
-            TopicDiagram(model: model, select: select) { focus($0, graph: graph) }
+    private func diagram(_ focus: TopicGraph.Focus) -> some View {
+        let model = focus.neighborhood
+        return VStack(spacing: 0) {
+            TopicDiagram(model: model, matches: focus.matches, select: onSelect, focus: recenter)
             Rectangle().fill(Color.hairline).frame(height: 1)
-            HStack(spacing: JournalStyle.Space.small) {
-                Image(systemName: JournalIcon.center).font(JournalStyle.TypeStyle.body).foregroundStyle(Color.leaf)
-                if let topic = model.nodes.first {
-                    Text(verbatim: topic.id)
-                        .font(.system(size: 15, weight: .semibold))
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .help(topic.id)
-                    Button { select(topic.id) } label: {
-                        HStack(spacing: 5) {
-                            Text("查看 \(topic.count) 条记录")
-                            Image(systemName: JournalIcon.viewRecords).font(JournalStyle.TypeStyle.caption)
-                        }
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(Color.leaf)
-                        .padding(.horizontal, JournalStyle.Space.small)
-                        .frame(minHeight: 44)
+            if let topic = model.nodes.first {
+                Button { onSelect(topic.id) } label: {
+                    HStack(spacing: JournalStyle.Space.small) {
+                        Image(systemName: JournalIcon.center).foregroundStyle(Color.leaf)
+                        Text(verbatim: topic.id)
+                            .font(JournalStyle.TypeStyle.action).lineLimit(1).truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("查看 \(topic.count) 条记录")
+                            .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf).fixedSize()
+                        Image(systemName: JournalIcon.viewRecords).font(.caption).foregroundStyle(Color.leaf)
                     }
-                    .fixedSize()
-                    .buttonStyle(JournalActionStyle())
+                    .padding(.horizontal, JournalStyle.Space.medium).frame(minHeight: 46)
                 }
+                .buttonStyle(JournalActionStyle()).help(topic.id)
+                .accessibilityLabel("\(topic.id)，\(topic.count) 条记录")
             }
-            .padding(.leading, JournalStyle.Space.medium)
-            .padding(.trailing, JournalStyle.Space.tight)
         }
         .paperSurface(radius: JournalStyle.Radius.card)
         .clipShape(RoundedRectangle(cornerRadius: JournalStyle.Radius.card, style: .continuous))
@@ -211,22 +254,18 @@ struct TopicGraphView: View {
     private func clearSearch() {
         query = ""
         searching = false
+        browsing = false
     }
 
-    private func focus(_ topic: String, graph: TopicGraph) {
+    private func recenter(_ topic: String) {
         graphCenter = topic
-        neighborhood = graph.neighborhood(around: topic, limit: 10)
         clearSearch()
-    }
-
-    private func select(_ name: String) {
-        searching = false
-        onSelect(name)
     }
 }
 
 private struct TopicDiagram: View {
     let model: TopicGraph.Neighborhood
+    let matches: [String: Int]
     let select: (String) -> Void
     let focus: (String) -> Void
     @State private var hovered: String?
@@ -267,7 +306,7 @@ private struct TopicDiagram: View {
                 }
                 ForEach(nodes.indices, id: \.self) { index in
                     let topic = nodes[index]
-                    Button { select(topic.id) } label: {
+                    Button { if index == 0 { select(topic.id) } else { focus(topic.id) } } label: {
                         if index == 0 {
                             centerNode(topic, size: layout.diameter)
                         } else {
@@ -281,7 +320,7 @@ private struct TopicDiagram: View {
                         else if hovered == topic.id { hovered = nil }
                     }
                     .accessibilityLabel("\(topic.id)，\(topic.count) 条记录")
-                    .accessibilityHint("查看相关记录")
+                    .accessibilityHint(index == 0 ? "查看相关记录" : "以此主题为中心")
                     .help("\(topic.id) · \(topic.count) 条记录")
                     .contextMenu {
                         if index != 0 {
@@ -292,7 +331,7 @@ private struct TopicDiagram: View {
                     .position(layout.points[index])
                 }
                 if size.height > 290 || (nodes.count == 1 && size.height > 180) {
-                    Text(nodes.count == 1 ? "同一条记录里加入其他主题，即可建立关联。" : "线越粗，在同一条记录中出现的次数越多。")
+                    Text(nodes.count == 1 ? "还没有明显关联的主题。" : "点周围的主题，查看它的关联。")
                         .font(.system(size: 12)).foregroundStyle(Color.quiet)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, JournalStyle.Space.medium)
@@ -326,7 +365,7 @@ private struct TopicDiagram: View {
             Text(verbatim: topic.id)
                 .font(.system(size: width > 98 ? 15 : 13, weight: .semibold))
                 .lineLimit(1).truncationMode(.middle)
-            Text("\(topic.count) 条")
+            Text("共同 \(matches[topic.id] ?? 0) 条")
                 .font(.system(size: 12, design: .rounded)).foregroundStyle(Color.quiet)
         }
         .padding(.horizontal, 10)
@@ -340,39 +379,34 @@ private struct TopicDiagram: View {
     }
 }
 
-/// Fit the strongest neighbors on an ellipse. Keep the central topic readable
-/// and cap the visible neighbors at the number of labels the viewport can hold.
+/// Diagonal anchors keep four long labels clear of the center, even on a phone.
 private struct TopicLayout {
     let nodeWidth: CGFloat
     let diameter: CGFloat
     let points: [CGPoint]
 
     init(size: CGSize, count: Int) {
-        let capacity: Int
-        if size.height < 240 { capacity = 2 }
-        else if size.width >= 620 && size.height >= 440 { capacity = 10 }
-        else if size.width >= 460 && size.height >= 330 { capacity = 8 }
-        else { capacity = 6 }
-        let neighbors = min(capacity, max(0, count - 1))
-        let width = size.width, height = size.height - (size.height > 290 ? 24 : 0)
-        let fraction: CGFloat = neighbors >= 7 ? 0.21 : neighbors == 5 ? 0.25 : 0.28
-        nodeWidth = max(54, min(width * fraction, 144))
-        diameter = max(58, min(124, width * 0.255, height * 0.32))
+        let width = size.width, height = size.height - (size.height > 290 ? 28 : 0)
+        nodeWidth = max(66, min(width * 0.38, 152))
+        diameter = max(64, min(124, width * 0.29, height * 0.35))
         let center = CGPoint(x: width / 2, y: height / 2)
-        if count == 0 {
-            points = []
-        } else if neighbors == 1 {
-            points = [CGPoint(x: width * 0.29, y: height * 0.56),
-                      CGPoint(x: width * 0.74, y: height * 0.44)]
-        } else {
-            var result = [center]
-            let rx = max(0, width / 2 - nodeWidth / 2 - 12)
-            let ry = max(0, height / 2 - 37)
-            for index in 0..<neighbors {
-                let angle = 2 * CGFloat.pi * CGFloat(index) / CGFloat(neighbors)
-                result.append(CGPoint(x: center.x + rx * cos(angle), y: center.y + ry * sin(angle)))
-            }
-            points = result
+        let inset = max(nodeWidth / 2 + 10, width * 0.21)
+        let top = max(34, height * 0.19)
+        let left = CGPoint(x: inset, y: top)
+        let right = CGPoint(x: width - inset, y: top)
+        let bottomLeft = CGPoint(x: inset, y: height - top)
+        let bottomRight = CGPoint(x: width - inset, y: height - top)
+        switch count {
+        case 0: points = []
+        case 1: points = [center]
+        case 2: points = [CGPoint(x: width * 0.31, y: height * 0.60),
+                          CGPoint(x: width - inset, y: height * 0.34)]
+        case 3: points = [center, left, bottomRight]
+        case 4:
+            // Reserve a visible connector below the center halo in a short window.
+            let y = min(center.y, height - top - diameter / 2 - 52)
+            points = [CGPoint(x: center.x, y: y), left, right, CGPoint(x: center.x, y: height - top)]
+        default: points = [center, left, bottomRight, right, bottomLeft]
         }
     }
 }
