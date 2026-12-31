@@ -5,15 +5,17 @@
 
 **Banana Journal (蕉记) is an open-source Markdown journal for Mac and iPhone.** Jot down a thought and the app saves it in a daily file on your device. Write and search offline without an account. Import existing Logseq journals and optionally sync through iCloud Drive.
 
-**[Download for Mac](https://github.com/crazywoola/banana-journal/releases/download/v1.6.2/BananaJournal-1.6.2-universal.dmg)** · [Try it online](https://banana.verismo.work/?lang=en) · [Watch the 63-second demo](https://banana.verismo.work/?lang=en#video)
+**[Download for Mac](https://github.com/crazywoola/banana-journal/releases/download/v1.7.0/BananaJournal-1.7.0-universal.dmg)** · [Try it online](https://banana.verismo.work/?lang=en) · [Watch the 48-second demo](https://banana.verismo.work/?lang=en#video)
 
 ## Start with one entry
 
-> Bring binoculars next time I walk by the river. I want a closer look at that egret. #walks [[Birding]]
+> Bring binoculars next time I walk by the river. I want a closer look at that egret. #CityWalks [[Birding]]
 
 Tap Record (记录) or press **⌘ Return** to save. Return inserts a new line. Tap the pencil to edit in place, or press **⇧⌘F** to write in focus mode. You can also capture a mood with a photo or video.
 
-When the egret returns, choose Reference Entry (引用日记) and search for “binoculars” to link your new observation to the original. A backlink takes you from that first thought to the follow-up. Tap `#walks` to revisit past walks or open the graph to see which topics appeared alongside `[[Birding]]`.
+When the egret returns, choose Reference Entry (引用日记) and search for “binoculars” to link your new observation to the original. Tap `#CityWalks` to retrace your steps or choose `Birding` in the knowledge graph to find the walks most worth revisiting.
+
+The demo follows a birding walk through the city. It shows the Chinese interface with English subtitles and uses sample AI responses.
 
 To add a task, write `- [ ] Send the weekly report` in an entry. In Tasks (待办事项), pick today, tomorrow or a week from today, or choose a date on the calendar and turn on Set Time (指定时间). You can also append `SCHEDULED: 2026-12-31 09:30` to the line. Check it off when you’re done.
 
@@ -26,12 +28,12 @@ The app interface is currently in Simplified Chinese on both platforms.
 | Mac · macOS 14 or later | Open the universal DMG and drag 蕉记 into Applications. Supports Apple silicon and Intel. From 1.4 onward, choose 蕉记 → 检查更新… to check for updates. |
 | iPhone · iOS 17 or later | Build from source with Xcode on a Mac. |
 
-**[1.6.2 release notes and checksum](https://github.com/crazywoola/banana-journal/releases/tag/v1.6.2)**
+**[1.7.0 release notes and checksum](https://github.com/crazywoola/banana-journal/releases/tag/v1.7.0)** · Build 12
 
-- Weekly Review (一周回顾) on Mac fits four topics without scrolling. On smaller iPhones, the button to start a weekly entry stays in view as you scroll.
-- Tap anywhere in a day’s column on the weekly chart, even above the bar, to open that day’s entries.
-- To connect an iPhone to an existing library, go to Browse → iCloud Drive → 蕉记 and tap Open in the upper right. The app also recognizes the library’s parent folder. Skip `Journals/`.
-- Scrollbars stay clear of the text when you add entries to Insights, set an API key or follow references. The buttons at the bottom have more space around them.
+- Drag the right edge of the **Mac sidebar** to make room for longer titles. Double-click the edge to restore the default width.
+- Pick a topic in the **knowledge graph** to find up to four closely related topics and three entries on your device. Tap an excerpt to read the original.
+- With **AI insights**, choose which entries to compare, check the response against your notes and save it as a new entry.
+- **Organize a long entry** with AI 整理. Review and edit the title, summary and section highlights, then save a new entry linked to the original. The source text and attachments stay intact.
 
 ## Frequently asked questions
 
@@ -62,7 +64,9 @@ Save your drafts, then export the library ZIP (导出整库 ZIP) from Journal an
 
 ### Does Banana Journal send entries to AI providers?
 
-Discover finds related entries locally. For optional AI insights, supply an OpenAI or DeepSeek key. Each key stays in the local Keychain. Only after you review and confirm does the app send the dates and text of your selected entries to that provider. API charges may apply.
+Discover and the knowledge graph find related entries on your device. For optional AI features, supply an OpenAI or DeepSeek key. Each key stays in the local Keychain. Once you confirm, the provider receives the dates and text you selected. Graph insights also include the central topic. Photos and videos stay out of AI requests.
+
+Before organizing a long entry, the app shows how many requests it will make. If the text spans multiple sections, a final request combines the generated titles and summaries into an overview. API charges may apply.
 
 You can write without setting up AI. Prefer your own AI tool? If it supports local folders, point it at `Journals/` to read your Markdown files directly. Check what the tool uploads, or copy just the entries you want to share into a separate folder.
 
