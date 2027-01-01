@@ -5,7 +5,7 @@
 
 **蕉记（Banana Journal）是一款为 Mac 和 iPhone 开发的开源 Markdown 日记应用。** 随手写几句，按天存成本地文件。无需注册，离线也能记录和搜索。你可以从 Logseq 导入旧日记，按需通过 iCloud 云盘同步。
 
-**[下载 Mac 版](https://github.com/crazywoola/banana-journal/releases/download/v1.7.0/BananaJournal-1.7.0-universal.dmg)**　[官网试写](https://banana.verismo.work/)　[看 48 秒演示](https://banana.verismo.work/#video)
+**[下载 Mac 版](https://github.com/crazywoola/banana-journal/releases/download/v1.8.0/BananaJournal-1.8.0-universal.dmg)**　[官网试写](https://banana.verismo.work/)　[看 48 秒演示](https://banana.verismo.work/#video)
 
 ## 从一条记录开始
 
@@ -28,12 +28,12 @@
 | Mac · macOS 14 及以上 | 打开通用版 DMG，把「蕉记」拖进「应用程序」。支持 Apple 芯片和 Intel。1.4 起可在「蕉记 → 检查更新…」升级。 |
 | iPhone · iOS 17 及以上 | 目前需在 Mac 上用 Xcode 从源码构建。 |
 
-**[1.7.0 更新说明与校验文件](https://github.com/crazywoola/banana-journal/releases/tag/v1.7.0)** · 构建 12
+**[1.8.0 更新说明与校验文件](https://github.com/crazywoola/banana-journal/releases/tag/v1.8.0)** · 构建 13
 
-- **Mac 侧栏**　拖动右边缘，给长书名多留些空间。双击边缘恢复默认宽度。
-- **知识图谱**　围绕一个主题，在本机选出最多 4 个关联主题和 3 条原文。点摘录就能回看当天的记录。
-- **AI 洞察**　勾选想一起分析的记录，看看反复出现的想法。可以对照原文核实，再把洞察另存为新记录。
-- **AI 整理**　把一篇长记录整理成标题、摘要和分节要点。修改后另存为带原文链接的新记录，原文和附件都保留。
+- **一键插入话题**　点「话题」或按 ⌘K，输入「观鸟」，再点一次就能接着写。也可以选中文字，直接变成 `[[观鸟]]`。
+- **逐级返回**　从标签进入图谱，再打开日记，按 ⌘[ 或在 iPhone 从屏幕左缘右滑即可返回。搜索词、心情筛选和排序都会保留。
+- **查找待办**　按关键词、日记日期或安排时间搜索。每组的待办数量会随结果更新。
+- **连续阅读**　在「发现」里选一组相关日记，逐篇翻读。去图谱看看，再回来接着读。
 
 ## 常见问题
 

@@ -5,7 +5,7 @@
 
 **Banana Journal (蕉记) is an open-source Markdown journal for Mac and iPhone.** Jot down a thought and the app saves it in a daily file on your device. Write and search offline without an account. Import existing Logseq journals and optionally sync through iCloud Drive.
 
-**[Download for Mac](https://github.com/crazywoola/banana-journal/releases/download/v1.7.0/BananaJournal-1.7.0-universal.dmg)** · [Try it online](https://banana.verismo.work/?lang=en) · [Watch the 48-second demo](https://banana.verismo.work/?lang=en#video)
+**[Download for Mac](https://github.com/crazywoola/banana-journal/releases/download/v1.8.0/BananaJournal-1.8.0-universal.dmg)** · [Try it online](https://banana.verismo.work/?lang=en) · [Watch the 48-second demo](https://banana.verismo.work/?lang=en#video)
 
 ## Start with one entry
 
@@ -28,12 +28,12 @@ The app interface is currently in Simplified Chinese on both platforms.
 | Mac · macOS 14 or later | Open the universal DMG and drag 蕉记 into Applications. Supports Apple silicon and Intel. From 1.4 onward, choose 蕉记 → 检查更新… to check for updates. |
 | iPhone · iOS 17 or later | Build from source with Xcode on a Mac. |
 
-**[1.7.0 release notes and checksum](https://github.com/crazywoola/banana-journal/releases/tag/v1.7.0)** · Build 12
+**[1.8.0 release notes and checksum](https://github.com/crazywoola/banana-journal/releases/tag/v1.8.0)** · Build 13
 
-- Drag the right edge of the **Mac sidebar** to make room for longer titles. Double-click the edge to restore the default width.
-- Pick a topic in the **knowledge graph** to find up to four closely related topics and three entries on your device. Tap an excerpt to read the original.
-- With **AI insights**, choose which entries to compare, check the response against your notes and save it as a new entry.
-- **Organize a long entry** with AI 整理. Review and edit the title, summary and section highlights, then save a new entry linked to the original. The source text and attachments stay intact.
+- **Link a topic** with the 话题 button or ⌘K. Type “Birding” and tap again to keep writing. You can also select a word to turn it into `[[Birding]]`.
+- **Go back one step** with ⌘[ on Mac or a swipe from the left edge on iPhone. Your search, mood filter and sort order stay in place.
+- **Find tasks** by keyword, entry date or scheduled time. Group counts update as you type.
+- **Read related entries** one after another in Discover. Visit the graph and return to the same group.
 
 ## Frequently asked questions
 
