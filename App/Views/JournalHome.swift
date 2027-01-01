@@ -8,6 +8,8 @@ struct JournalHome: View {
     @State private var selectedTopic: String?
     @State private var topicFilter = TopicManager.Filter()
     @State private var topicPosition: String?
+    @State private var roamSection = RoamSection.almanac
+    @State private var sketch = SketchSession()
     @State private var graphTrail = GraphTrail()
     @State private var importNow = false
 
@@ -41,6 +43,10 @@ struct JournalHome: View {
         #endif
         .foregroundStyle(Color.ink)
         .onChange(of: book.graphSession) { graphTrail.clear() }
+        .onChange(of: book.workspaceID) {
+            roamSection = .almanac
+            sketch = SketchSession()
+        }
         .onChange(of: book.showSetup) {
             if !book.showSetup && importNow { book.showSettings = true }
         }
@@ -87,7 +93,7 @@ struct JournalHome: View {
                 }
             }
             #if os(iOS)
-            .journalEdgeBack(enabled: book.canNavigate && !book.showSearch && (readingFeed || book.feed.day != nil),
+            .journalEdgeBack(enabled: book.canNavigate && !book.showSearch && (readingFeed || book.feed.day != nil || book.fromRoam),
                              action: book.goBack)
             #endif
         } else {
@@ -171,13 +177,15 @@ struct JournalHome: View {
         let detail = book.activePage == .topics && selectedTopic != nil &&
             width - 2 * inset < JournalStyle.topicBrowserSplit
         let readingColumn = book.activePage == .todos || book.activePage == .discovery
+        let columnWidth: CGFloat = book.activePage == .roam ? JournalStyle.roamWidth :
+            (readingColumn ? JournalStyle.readingWidth : .infinity)
         let back = {
             if detail { selectedTopic = nil } else { book.goBack() }
         }
         return VStack(spacing: JournalStyle.Space.regular) {
             pageHeader(detail ? "标签详情" : book.activePage.rawValue,
                        back: detail ? "返回标签列表" : "返回" + book.returnTitle, action: back) {}
-            .frame(maxWidth: readingColumn ? JournalStyle.readingWidth : .infinity)
+            .frame(maxWidth: columnWidth)
             Group {
                 switch book.activePage {
                 case .topics:
@@ -189,6 +197,11 @@ struct JournalHome: View {
                         book.select(.topic(name), retainingSource: true)
                     }
                     .environment(graphTrail)
+                case .roam:
+                    RoamPage(section: $roamSection, sketch: sketch)
+                        .id(book.workspaceID)
+                        .frame(maxWidth: columnWidth)
+                        .frame(maxWidth: .infinity)
                 case .discovery:
                     ScrollView {
                         DiscoveryPage()
@@ -206,7 +219,7 @@ struct JournalHome: View {
         .padding(.top, JournalStyle.windowInset)
         .padding(.bottom, JournalStyle.Space.medium)
         #if os(iOS)
-        .journalEdgeBack(enabled: book.canNavigate, action: back)
+        .journalEdgeBack(enabled: book.canNavigate && !(book.activePage == .roam && roamSection == .sketch), action: back)
         #endif
     }
 
@@ -338,7 +351,7 @@ struct JournalHome: View {
                     }
                 HStack(spacing: JournalStyle.Space.small) {
                     Text(JournalDate.weekday(date))
-                    if book.feed != .all {
+                    if book.feed != .all || book.fromRoam {
                         returnLink(book.returnTitle, action: book.goBack)
                     } else if !book.readOnly {
                         templates

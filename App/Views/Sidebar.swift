@@ -140,7 +140,7 @@ struct Sidebar: View {
                 if compact {
                     // Fit every destination even at the Mac window's 535 pt
                     // minimum height. A scroller would shift the icons off axis.
-                    VStack(spacing: JournalStyle.compactRowSpacing) {
+                    VStack(spacing: shortWindow ? 1 : JournalStyle.compactRowSpacing) {
                         destinations
                         if book.frequentTopics.isEmpty { calendarButton }
                     }
@@ -246,6 +246,7 @@ struct Sidebar: View {
         page(.todos, icon: JournalIcon.tasks, count: book.openTodos.count)
         row(JournalIcon.review, "一周回顾") { book.showWeek = true }
         separator
+        page(.roam, icon: JournalIcon.roam)
         page(.discovery, icon: JournalIcon.discovery)
         page(.graph, icon: JournalIcon.graph)
         page(.topics, icon: JournalIcon.tag, count: book.topics.count)

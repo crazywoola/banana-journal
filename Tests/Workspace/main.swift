@@ -167,6 +167,12 @@ private enum WorkspaceChecks {
         try expect(book.returnTitle == "发现", "A date opened from Discovery remembers its source")
         book.goBack()
         try expect(book.activePage == .discovery && book.discoveryPosition == 2, "Keep the group after a day visit")
+        book.openPage(.roam)
+        book.almanacDay = day
+        book.select(.day(day), retainingSource: true)
+        try expect(book.returnTitle == "漫游" && book.fromRoam, "Keep the route back to the almanac")
+        book.goBack()
+        try expect(book.activePage == .roam && book.almanacDay == day, "Reopen the selected day")
         book.openPage(.todos)
         book.goBack()
         try expect(book.feed == .starred && book.activePage == .journal, "Sidebar workspaces are peers")
@@ -272,6 +278,9 @@ private enum WorkspaceChecks {
         let workspace = book.workspaceID
         let oldDraft = book.draft.id
         book.openPage(.graph)
+        book.almanacDay = day
+        book.memoryDeck = try MemoryDeck(entries: book.entries, today: book.today)
+        try Data("[]".utf8).write(to: book.collectionURL)
         book.graphCenter = "测试"
         book.discoveryPosition = 2
         book.select(.topic("测试"), retainingSource: true)
@@ -296,6 +305,7 @@ private enum WorkspaceChecks {
         try expect(book.unfiled.isEmpty && book.openTodos.isEmpty && book.topics.isEmpty &&
                    book.taggedNames.isEmpty && book.frequentTopics.isEmpty, "Stale catalogs")
         try expect(book.activePage == .journal && book.topicOrigin == nil && book.feed == .all, "Navigation was not reset")
+        try expect(book.almanacDay == nil && book.memoryDeck == nil && !files.fileExists(atPath: book.collectionURL.path), "Clear Roam state and saved filters")
         try expect(book.graphCenter == nil && book.discoveryPosition == 0 && book.returnTitle == "全部", "Clear subpage history")
         try expect(book.query.isEmpty && book.moodFilter == nil && book.newestFirst && !book.sidebarHidden, "Filters and layout")
         try expect(book.draft.id != oldDraft && book.draft.text.isEmpty && book.draft.mood == nil &&

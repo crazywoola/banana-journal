@@ -43,7 +43,7 @@ final class WorkspaceResetTests: XCTestCase {
         try db.saveDraft(draft)
         try JournalDisk.encode([entry]).write(to: root.appendingPathComponent("Journal.json"))
         for name in ["Journal.sqlite", "Journal.sqlite-wal", "Journal.sqlite-shm", "Journal.sqlite-journal",
-                     "QuickDraft.json", "JournalUndo.json"] {
+                     "QuickDraft.json", "JournalUndo.json", "SavedCollections.json"] {
             try write(name, in: root)
         }
         try db.detachWorkspace()

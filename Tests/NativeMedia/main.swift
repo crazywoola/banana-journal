@@ -104,6 +104,8 @@ struct MediaChecks {
         try check(Selection(0, in: gallery, editing: false).playVideo, "Direct video taps play")
         try check(!Selection(0, in: gallery, editing: true).playVideo, "Draft previews stay silent")
         try check(!Selection(1, in: gallery, editing: false).playVideo, "Photos do not request playback")
+        try check(Selection(3, in: gallery, editing: false, isMosaic: false).playVideo,
+                  "A fourth film roll video is a direct tap")
         let more = Selection(3, in: gallery, editing: false)
         try check(more.remaining == 1 && !more.playVideo, "Opening the +N overlay stays silent")
         try check(Selection(3, in: gallery, editing: true).remaining == 0, "Show all draft attachments")

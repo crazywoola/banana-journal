@@ -2,7 +2,7 @@ import SwiftUI
 import JournalCore
 
 enum JournalPage: String {
-    case journal = "日记", topics = "标签管理", todos = "待办事项", graph = "知识图谱", discovery = "发现"
+    case journal = "日记", topics = "标签管理", todos = "待办事项", graph = "知识图谱", discovery = "发现", roam = "漫游"
 }
 
 enum Feed: Equatable {
@@ -37,6 +37,7 @@ final class Notebook {
     private var matches = Set<UUID>()
     var journalFolder: URL { disk.markdownDirectory }
     var mediaFolder: URL { disk.mediaDirectory }
+    var collectionURL: URL { disk.directory.appendingPathComponent("SavedCollections.json") }
     var mediaImports = 0
     var quickDraftURL: URL { disk.quickDraft }
     @ObservationIgnored var quickDraftMedia = Set<JournalMedia>()
@@ -135,6 +136,9 @@ final class Notebook {
     var graphCenter: String?
     private(set) var graphSession = UUID()
     var discoveryPosition = 0
+    var almanacDay: String?
+    var memoryDeck: MemoryDeck?
+    var fromRoam: Bool { path.last?.page == .roam }
     var draftVisible = false
 
     var topicOrigin: JournalPage? {
@@ -584,6 +588,8 @@ final class Notebook {
         return entries[position]
     }
 
+    func hasTopic(_ name: String, in id: UUID) -> Bool { topicsByEntry[id]?.all.contains(name) == true }
+
     func citations(from id: UUID) -> [UUID] { topicsByEntry[id]?.cited ?? [] }
 
     func citations(to id: UUID) -> [UUID] {
@@ -788,6 +794,8 @@ final class Notebook {
         graphCenter = nil
         graphSession = UUID()
         discoveryPosition = 0
+        almanacDay = nil
+        memoryDeck = nil
         message = nil
         problem = nil
         indexIssue = false

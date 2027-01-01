@@ -81,6 +81,7 @@ JournalUndo.json*
 [Dd]raft.json*
 [Dd]raftMedia.json*
 QuickDraft.json*
+SavedCollections.json*
 BananaJournal*.json*
 BananaJournal*.md
 BananaJournal*/

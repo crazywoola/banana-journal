@@ -40,7 +40,7 @@ enum WorkspaceReset {
     private static let marker = "WorkspaceDetached"
     private static let metadata: Set<String> = [
         "JournalIndex.json", "JournalUndo.json", "Journal.json", "Draft.json", "QuickDraft.json", "DraftMedia.json",
-        "Journal.sqlite", "Journal.sqlite-wal", "Journal.sqlite-shm", "Journal.sqlite-journal"
+        "SavedCollections.json", "Journal.sqlite", "Journal.sqlite-wal", "Journal.sqlite-shm", "Journal.sqlite-journal"
     ]
 
     private static func isMetadata(_ name: String) -> Bool {

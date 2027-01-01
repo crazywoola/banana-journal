@@ -147,6 +147,7 @@ enum JournalStyle {
     static let compactRowSpacing: CGFloat = 3
     static let sidebarTop: CGFloat = 42
     static let menuChevron = Font.system(size: 10, weight: .semibold)
+    static let roamWidth: CGFloat = 900
     static let readingWidth: CGFloat = 788
     static let writingWidth: CGFloat = 760
     static let panelWidth: CGFloat = 460
@@ -180,6 +181,7 @@ enum JournalIcon {
     static let backlink = "arrow.turn.up.left"
     static let graph = "point.3.connected.trianglepath.dotted"
     static let discovery = "safari"
+    static let roam = "map"
     static let organizeAI = "sparkles"
     static let insights = "sparkle.magnifyingglass"
     static let starred = "star.fill"

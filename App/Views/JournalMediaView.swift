@@ -199,9 +199,9 @@ struct JournalMediaView: View {
         let remaining: Int
         let playVideo: Bool
 
-        init(_ index: Int, in media: [JournalMedia], editing: Bool) {
+        init(_ index: Int, in media: [JournalMedia], editing: Bool, isMosaic: Bool = true) {
             id = index
-            remaining = !editing && index == 3 ? media.count - 4 : 0
+            remaining = isMosaic && !editing && index == 3 ? media.count - 4 : 0
             // Only a direct tap on a play tile starts playback. The +N tile
             // opens the gallery, and editing a draft must stay silent.
             playVideo = !editing && media[index].isVideo && remaining == 0
@@ -321,7 +321,7 @@ struct JournalMediaView: View {
     }
 }
 
-private struct MediaViewer: View {
+struct MediaViewer: View {
     @Environment(Notebook.self) private var book
     @Environment(\.dismiss) private var dismiss
     let media: [JournalMedia]
