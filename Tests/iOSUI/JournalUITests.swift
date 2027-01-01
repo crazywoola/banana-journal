@@ -65,7 +65,10 @@ final class JournalUITests: XCTestCase {
         app.buttons["返回知识图谱"].tap()
         XCTAssertTrue(app.buttons["返回日记"].waitForExistence(timeout: 6))
         app.buttons["返回日记"].tap()
-        XCTAssertTrue(app.staticTexts["Garden"].waitForExistence(timeout: 5))
+        // Return to the original timeline, not the topic header we just left.
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Garden")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["返回知识图谱"].exists)
         #endif
     }
 
@@ -516,6 +519,18 @@ final class JournalUITests: XCTestCase {
         schedule.tap()
         let next = app.buttons["calendar.next"]
         revealTodoControl(next, in: app)
+        if app.frame.height >= 740 {
+            // February 2099 starts on Sunday. A complete six-week grid
+            // ends on March 8 and must fit without dragging the sheet.
+            let lastDay = app.buttons["calendar.day.2099-03-08"]
+            let previousWeek = app.buttons["calendar.day.2099-03-01"]
+            let time = app.switches["todo.has-time"].firstMatch
+            XCTAssertTrue(lastDay.isHittable)
+            // Floating sheets scale the whole grid. Compare rows in screen coordinates.
+            XCTAssertEqual(lastDay.frame.height, previousWeek.frame.height, accuracy: 1)
+            XCTAssertEqual(lastDay.frame.minY, previousWeek.frame.maxY, accuracy: 1)
+            XCTAssertLessThanOrEqual(lastDay.frame.maxY, time.frame.minY - 12)
+        }
         next.tap()
         let march = app.buttons["calendar.day.2099-03-14"]
         revealTodoControl(march, in: app)

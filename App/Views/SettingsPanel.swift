@@ -119,6 +119,84 @@ extension Notebook {
 }
 #endif
 
+/// Fit short Mac pages to their content. Only the middle of a long review
+/// scrolls, keeping navigation, progress and confirmation in reach.
+struct SettingsDocument<Content: View>: View {
+    var notices: [String?] = []
+    var limit: CGFloat = 500
+    var spacing: CGFloat = JournalStyle.Space.regular
+    @ViewBuilder var content: Content
+    #if os(macOS)
+    @State private var measuredHeight: CGFloat?
+    #endif
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: spacing) {
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet).lineSpacing(3)
+                .padding(.horizontal, JournalStyle.sheetInset).padding(.bottom, JournalStyle.sheetInset)
+                .journalScrollContent()
+                .id("settingsTop")
+                #if os(macOS)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    if height > 0 { measuredHeight = height.rounded(.up) }
+                }
+                #endif
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: notices) {
+                if notices.contains(where: { $0 != nil }) { proxy.scrollTo("settingsTop", anchor: .top) }
+            }
+        }
+        #if os(macOS)
+        .frame(height: min(limit, measuredHeight ?? limit))
+        #endif
+    }
+}
+
+extension View {
+    func settingsSheet() -> some View {
+        #if os(macOS)
+        frame(width: 500).fixedSize(horizontal: false, vertical: true).background(Color.canvas)
+        #else
+        background(Color.canvas).presentationBackground(Color.canvas).presentationDragIndicator(.visible)
+        #endif
+    }
+
+    func settingsFooter() -> some View {
+        padding(.horizontal, JournalStyle.sheetInset)
+            .padding(.top, JournalStyle.Space.medium).padding(.bottom, JournalStyle.sheetInset)
+            .overlay(alignment: .top) { Divider().padding(.horizontal, JournalStyle.sheetInset) }
+    }
+}
+
+struct SettingsNotice: View {
+    private let text: String
+    private let warning: Bool
+
+    init(_ text: String, warning: Bool) {
+        self.text = text
+        self.warning = warning
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: JournalStyle.Space.small) {
+            Image(systemName: warning ? JournalIcon.warning : JournalIcon.success)
+            Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(JournalStyle.TypeStyle.label)
+        .foregroundStyle(warning ? Color.caution : Color.leaf)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(JournalStyle.Space.medium)
+        .background(warning ? Color.cautionPanel : Color.selection, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+    }
+}
+
 struct SettingsPanel: View {
     let importNow: Bool
     @Environment(Notebook.self) private var book
@@ -146,6 +224,8 @@ struct SettingsPanel: View {
     @State private var kind = SelectionKind.logseq
     @State private var report: ImportReview?
     @State private var acceptEdits = false
+    @State private var showWarnings = false
+    @State private var rebuiltRevision: Int?
     @State private var busy = false
     @State private var workTitle = ""
     @State private var processed = 0
@@ -157,14 +237,9 @@ struct SettingsPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: JournalStyle.Space.small) {
-                if page != .home && report == nil {
-                    ToolButton(icon: JournalIcon.back, label: "返回设置") {
-                        feedback = nil
-                        errorText = nil
-                        confirmation = ""
-                        removeKey = false
-                        page = .home
-                    }.disabled(busy)
+                if report != nil || page != .home {
+                    ToolButton(icon: JournalIcon.back, label: report == nil ? "返回设置" : "返回", action: goBack)
+                        .disabled(busy)
                 }
                 Text(report != nil ? "确认导入" : page.rawValue).font(JournalStyle.TypeStyle.sheetTitle)
                     .layoutPriority(1)
@@ -194,61 +269,26 @@ struct SettingsPanel: View {
                     else { ProgressView().progressViewStyle(.linear) }
                 }.padding(.horizontal, JournalStyle.sheetInset).padding(.bottom, JournalStyle.Space.medium)
             }
-            settingsScroll {
-                VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
-                    if let errorText { Text(errorText).foregroundStyle(Color.destructive) }
-                    if let feedback { Text(feedback).foregroundStyle(Color.leaf) }
-                    if let report { review(report) }
-                    else {
-                        switch page {
-                        case .home:
-                            home
-                        case .reset:
-                            resetOptions
-                        case .backup:
-                            syncOptions
-                        case .files:
-                            actionGroup {
-                                #if os(macOS)
-                                settingRow("在访达中打开日记", JournalIcon.folder) {
-                                    errorText = book.revealJournalFolder()
-                                }
-                                rowDivider
-                                #else
-                                Text("在「文件 → 我的 iPhone 或 iPad → 蕉记 → Journals」打开日记。")
-                                    .padding(JournalStyle.Space.small)
-                                #endif
-                                settingRow("重新读取 Markdown", JournalIcon.refresh) {
-                                    feedback = nil
-                                    errorText = nil
-                                    if book.refreshFiles() { feedback = "已读取最新日记。" }
-                                    else { errorText = book.problem ?? "请在同步完成后再试。"; book.problem = nil }
-                                }.disabled(book.syncing)
-                            }
-                            Text("每天一份 Markdown。外部编辑时请保留记录之间的注释。").font(.callout)
-                            actionGroup {
-                                settingRow("导出整库 ZIP", JournalIcon.archive) { prepareBackup() }
-                                rowDivider
-                                settingRow("从解压的整库文件夹恢复", JournalIcon.folder) { pick(.library) }
-                            }.disabled(book.syncing || book.readOnly)
-                            Text("ZIP 未加密，包含 Markdown 原文、JSON、SQLite、图片和视频、回收站，以及已连接 iCloud 的本机历史备份。不含草稿和密钥。请保存在私人位置。").font(.callout)
-                            Text("恢复时先解压，选择包含 BananaJournal.json 的文件夹。确认后合并到本机，原文件夹保持不变。").font(.callout)
-                            actionGroup {
-                                settingRow("从旧版 JSON 备份恢复", JournalIcon.history) { pick(.backup) }
-                            }.disabled(book.syncing || book.readOnly)
-                        case .database:
-                            section { databaseControls }
-                        }
+            if let report {
+                review(report)
+            } else {
+                SettingsDocument(notices: [errorText, feedback], limit: busy ? 440 : 500) {
+                    notices
+                    switch page {
+                    case .home: home
+                    case .reset: resetOptions
+                    case .backup: syncOptions
+                    case .files: fileOptions
+                    case .database: databaseControls
                     }
                 }
-                .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet).lineSpacing(4)
-                .padding(.horizontal, JournalStyle.sheetInset).padding(.bottom, JournalStyle.Space.regular)
-                .disabled(busy).journalScrollContent()
+                .id(page)
+                .disabled(busy)
+                if page == .reset { resetAction.settingsFooter() }
             }
-            .id(report == nil ? page.rawValue : "确认导入")
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollDismissesKeyboard(.interactively)
-        }.sheetSize(480, 560).foregroundStyle(Color.ink).background(Color.canvas)
+        }
+        .settingsSheet()
+        .foregroundStyle(Color.ink).tint(Color.leaf)
         .preferredColorScheme(appearance.scheme)
         .interactiveDismissDisabled(busy)
         .sheet(isPresented: $showKey, onDismiss: checkKey) { KeyPanel() }
@@ -271,6 +311,7 @@ struct SettingsPanel: View {
         .confirmationDialog("停止 iCloud 备份？", isPresented: $disconnecting, titleVisibility: .visible) {
             Button("停止同步", role: .destructive) {
                 book.disconnect()
+                feedback = "已停止同步，本机和云盘文件已保留。"
             }
         } message: {
             Text("本机和 iCloud 云盘中已有的文件都会保留。")
@@ -284,16 +325,34 @@ struct SettingsPanel: View {
         .onDisappear { if !busy { book.importing = false } }
     }
 
-    private func settingsScroll<Content: View>(@ViewBuilder content: @escaping () -> Content) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                content().id("settingsTop")
-            }
-            .onChange(of: [errorText, feedback]) {
-                guard errorText != nil || feedback != nil else { return }
-                proxy.scrollTo("settingsTop", anchor: .top)
-            }
+    private func goBack() {
+        guard !busy else { return }
+        feedback = nil
+        errorText = nil
+        if report != nil {
+            book.importing = false
+            acceptEdits = false
+            showWarnings = false
+            report = nil
+            mediaSource = nil
+        } else {
+            confirmingReset = false
+            confirmation = ""
+            removeKey = false
+            rebuiltRevision = nil
+            page = .home
         }
+    }
+
+    private func open(_ next: Page) {
+        feedback = nil
+        errorText = nil
+        page = next
+    }
+
+    @ViewBuilder private var notices: some View {
+        if let errorText { SettingsNotice(errorText, warning: true) }
+        if let feedback { SettingsNotice(feedback, warning: errorText != nil) }
     }
 
     @ViewBuilder private var home: some View {
@@ -305,10 +364,10 @@ struct SettingsPanel: View {
                 }
             }
         }
-        settingsGroup("应用") {
+        settingsGroup("应用偏好") {
             settingRow("iCloud 备份", JournalIcon.cloud,
                        detail: book.mode == .local ? "未开启" : (book.syncIssue == nil ? "已开启" : "需检查"),
-                       warning: book.syncIssue != nil) { page = .backup }
+                       warning: book.syncIssue != nil) { open(.backup) }
             rowDivider
             settingRow("关联洞察", JournalIcon.insights, detail: providerStatus) { showKey = true }
             #if os(macOS)
@@ -322,19 +381,17 @@ struct SettingsPanel: View {
             #endif
         }
         settingsGroup("数据管理") {
-            settingRow("导入 Logseq 日记", JournalIcon.importFile) { pick(.logseq) }
+            settingRow("导入 Logseq 日记", JournalIcon.importFile, detail: "选择文件夹", navigates: false) { pick(.logseq) }
                 .disabled(book.syncing || book.readOnly)
             rowDivider
-            settingRow("日记与迁移", JournalIcon.folder) { page = .files }
+            settingRow("日记与迁移", JournalIcon.folder) { open(.files) }
             rowDivider
-            settingRow("数据库与搜索", JournalIcon.database) { page = .database }
+            settingRow("数据库与搜索", JournalIcon.database) { open(.database) }
         }
         settingRow("重置工作区", JournalIcon.reset, destructive: true) {
             confirmation = ""
             removeKey = false
-            feedback = nil
-            errorText = nil
-            page = .reset
+            open(.reset)
         }
         .padding(.horizontal, JournalStyle.Space.small)
         .accessibilityIdentifier("workspace.reset")
@@ -374,7 +431,7 @@ struct SettingsPanel: View {
     }
 
     private func settingRow(_ title: String, _ icon: String, detail: String = "",
-                            warning: Bool = false, destructive: Bool = false,
+                            warning: Bool = false, navigates: Bool = true, destructive: Bool = false,
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: JournalStyle.Space.small) {
@@ -385,7 +442,9 @@ struct SettingsPanel: View {
                         .foregroundStyle(warning ? Color.caution : .quiet)
                         .lineLimit(2).minimumScaleFactor(0.9).multilineTextAlignment(.trailing)
                 }
-                Image(systemName: JournalIcon.forward).font(JournalStyle.menuChevron).foregroundStyle(Color.hint)
+                if navigates {
+                    Image(systemName: JournalIcon.forward).font(JournalStyle.menuChevron).foregroundStyle(Color.hint)
+                }
             }
             .frame(minHeight: JournalStyle.rowHeight)
             .padding(.horizontal, JournalStyle.Space.small).contentShape(Rectangle())
@@ -395,27 +454,79 @@ struct SettingsPanel: View {
         .accessibilityLabel(title).accessibilityValue(detail)
     }
 
+    private func note(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+            .lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var fileOptions: some View {
+        settingsGroup("本机 Markdown") {
+            #if os(macOS)
+            settingRow("在访达中打开日记", JournalIcon.folder, detail: "Journals ↗", navigates: false) {
+                feedback = nil
+                errorText = book.revealJournalFolder()
+            }
+            #else
+            Text("文件 → 我的 iPhone 或 iPad → 蕉记 → Journals")
+                .padding(JournalStyle.Space.small)
+            #endif
+            rowDivider
+            settingRow("重新读取 Markdown", JournalIcon.refresh, navigates: false) {
+                feedback = nil
+                errorText = nil
+                if book.refreshFiles() { feedback = "已读取最新日记。" }
+                else { errorText = book.problem ?? "请在同步完成后再试。"; book.problem = nil }
+            }.disabled(book.syncing || book.readOnly)
+        }
+        note("每天一份文件。外部编辑时请保留记录之间的注释。")
+        settingsGroup("整库备份") {
+            settingRow("导出整库 ZIP", JournalIcon.archive, detail: "未加密", warning: true, navigates: false) {
+                prepareBackup()
+            }.disabled(book.syncing || book.readOnly)
+        }
+        note("含 Markdown、SQLite、JSON、媒体、回收站和可用的本机 iCloud 历史备份。草稿和密钥除外。请存放在私人位置。")
+        settingsGroup("恢复到本机") {
+            settingRow("从解压的整库文件夹恢复", JournalIcon.folder, navigates: false) { pick(.library) }
+            rowDivider
+            settingRow("从旧版 JSON 备份恢复", JournalIcon.history, navigates: false) { pick(.backup) }
+        }.disabled(book.syncing || book.readOnly)
+        note("恢复整库时请选择含 BananaJournal.json 的文件夹。核对后再合并，保留来源文件。")
+    }
+
     @ViewBuilder private var resetOptions: some View {
         let trashed = book.entries.lazy.filter { $0.deletedAt != nil }.count
         section {
             Label(book.readOnly ? "无法核对本机记录数量" :
                     "本机 \(book.entries.count - trashed) 条记录，回收站 \(trashed) 条",
                   systemImage: JournalIcon.trash)
-                .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
-            Text("永久清除本机日记、草稿、蕉记管理的图片和视频、标签、双链、SQLite 和索引，恢复默认设置并返回首次引导。此操作无法撤销。")
+                .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.destructive)
+            Text("永久清除本机日记、回收站、草稿、媒体、标签、双链和数据库索引，恢复默认设置并返回首次引导。此操作无法撤销。")
+                .fixedSize(horizontal: false, vertical: true)
             if !book.entries.isEmpty && !book.readOnly {
-                action("先导出整库 ZIP", JournalIcon.exportFile) { prepareBackup() }
-                Text("未加密，含回收站、媒体与可用的本机历史备份，不含草稿和密钥。").font(.caption)
+                Divider()
+                settingRow("先导出整库 ZIP", JournalIcon.exportFile, navigates: false) {
+                    confirmingReset = false
+                    confirmation = ""
+                    prepareBackup()
+                }
+                .disabled(book.syncing)
+                note("ZIP 未加密。含回收站、媒体和可用的历史备份，不含草稿或密钥。")
             }
         }
         Label {
-            Text("将断开 iCloud。云端备份和其他设备保持原样，重新连接同一文件夹会导回旧记录。")
+            Text(book.mode == .folder ? "将断开 iCloud，云端备份和其他设备保持原样。重新连接会导回旧记录。"
+                                      : "云端备份和其他设备保持原样。重新连接原日记库会导回旧记录。")
+                .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: JournalIcon.cloud).foregroundStyle(Color.leaf)
         }
         if hasKey {
-            Toggle("同时移除本机所有 AI 密钥", isOn: $removeKey)
-                .toggleStyle(.switch).controlSize(.small)
+            Toggle(isOn: $removeKey) {
+                Text("同时移除本机所有 AI 密钥").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch).controlSize(.small)
+            .onChange(of: removeKey) { confirmation = "" }
         }
         VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
             Text("输入 RESET 确认清空本机工作区").foregroundStyle(Color.ink)
@@ -431,16 +542,22 @@ struct SettingsPanel: View {
                 .journalField(focused: confirmingReset)
                 .onChange(of: book.libraryRevision) { confirmation = "" }
             if !book.canResetWorkspace && !busy {
-                Text("请等同步、导入或编辑结束后再重置。").font(.caption)
+                note("请等同步、导入或编辑结束后再重置。")
+            } else if !confirmation.isEmpty && !"RESET".hasPrefix(confirmation) {
+                Text("请准确输入大写 RESET，不要加空格。")
+                    .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.caution)
             }
         }
+    }
+
+    private var resetAction: some View {
         Button(role: .destructive, action: reset) {
             Label("清空并重置", systemImage: JournalIcon.trash)
                 .frame(maxWidth: .infinity, minHeight: 30)
         }
         .buttonStyle(.borderedProminent).tint(.red)
         .accessibilityIdentifier("workspace.erase")
-        .disabled(confirmation != "RESET" || !book.canResetWorkspace)
+        .disabled(busy || confirmation != "RESET" || !book.canResetWorkspace)
     }
 
     private func reset() {
@@ -462,124 +579,221 @@ struct SettingsPanel: View {
     }
 
     @ViewBuilder private var databaseControls: some View {
-        if book.indexing {
-            HStack { ProgressView().controlSize(.small); Text("正在建立全文索引…") }
-        } else if book.indexIssue {
-            Text("索引不可用，当前直接检索正文。请尝试重建索引。").foregroundStyle(Color.caution)
-        } else if !book.readOnly {
-            Text("已索引 \(book.entries.count) 条记录，包含回收站。修改 Markdown 后可在此重新建立全文索引。")
-        }
-        action("重建索引", JournalIcon.rebuild) {
-            _ = begin("正在核对本地 Markdown…")
-            Task {
-                defer { busy = false }
-                do { try await book.rebuildIndex() }
-                catch { errorText = error.localizedDescription }
+        settingsGroup("全文搜索") {
+            VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                if book.indexing {
+                    HStack { ProgressView().controlSize(.small); Text("正在建立全文索引…") }
+                } else if book.readOnly {
+                    Text("日记库暂时只读，无法重建索引。").foregroundStyle(Color.caution)
+                } else if book.indexIssue {
+                    Text("索引不可用，暂时直接检索正文。请重建索引。").foregroundStyle(Color.caution)
+                } else {
+                    let status = rebuiltRevision == book.libraryRevision ? "索引已重建" : "索引可用"
+                    Label(status, systemImage: JournalIcon.success)
+                        .foregroundStyle(Color.leaf).font(JournalStyle.TypeStyle.action)
+                    Text("已索引 \(book.entries.count) 条记录，包含回收站。")
+                }
             }
-        }.disabled(book.indexing || book.syncing || book.readOnly)
-        Divider()
-        Text("「日记与迁移」中的整库 ZIP 含 SQLite 和媒体原件。单独导入数据库时，可能还需选择原件所在的整库文件夹。")
-        action("导入 SQLite 数据库", JournalIcon.databaseImport) { pick(.database) }
-            .disabled(book.syncing || book.readOnly)
+            .padding(.horizontal, JournalStyle.Space.small).padding(.vertical, JournalStyle.Space.medium)
+            Divider().padding(.horizontal, JournalStyle.Space.small)
+            settingRow("重建索引", JournalIcon.rebuild, navigates: false) {
+                _ = begin("正在核对本地 Markdown…")
+                rebuiltRevision = nil
+                Task {
+                    defer { busy = false }
+                    do {
+                        try await book.rebuildIndex()
+                        rebuiltRevision = book.libraryRevision
+                    } catch { errorText = error.localizedDescription }
+                }
+            }.disabled(book.indexing || book.syncing || book.readOnly)
+        }
+        note("修改 Markdown 后重建索引，让搜索结果与文件一致。")
+        settingsGroup("恢复数据库") {
+            settingRow("导入 SQLite 数据库", JournalIcon.databaseImport, navigates: false) { pick(.database) }
+                .disabled(book.syncing || book.readOnly)
+        }
+        note("SQLite 不含媒体原件。若要迁移图片和视频，请在「日记与迁移」中恢复整库，或在导入时另选媒体来源。")
     }
 
     private func checkKey() {
         let provider = InsightPreferences.load(in: book.insightDefaults).provider
         let active = try? InsightKey.isConfigured(provider)
-        providerStatus = active == false ? "可选 · 也能用自己的 AI" :
+        providerStatus = active == false ? "可选 · 支持自选 AI" :
             provider.rawValue + (active == true ? " · 已配置" : " · 需解锁")
         // Keep removal available even if the keychain is temporarily locked.
         hasKey = InsightProvider.allCases.contains { (try? InsightKey.isConfigured($0)) != false }
     }
 
     @ViewBuilder private var syncOptions: some View {
+        let connected = book.mode == .folder
         section {
-            Label("Markdown、SQLite 与媒体", systemImage: JournalIcon.cloudBackup)
-                .font(.headline).foregroundStyle(Color.ink)
-            Text("在 Mac 和 iPhone 上选择同一个私人 iCloud 云盘文件夹。保存后自动备份每日文件，并合并两端的记录。")
-            if book.mode != .local { Text("明文数据库含回收站。密钥和草稿只留在本机。").font(.callout) }
-        }
-        if book.mode == .local {
-            CloudFolderPicker()
-        } else {
-            if book.syncing { Label("正在合并日记…", systemImage: JournalIcon.rebuild) }
-            else if let issue = book.syncIssue { Text(issue).foregroundStyle(Color.caution) }
-            else if let last = book.lastSync { Text("上次写入  " + last.formatted(date: .abbreviated, time: .shortened)) }
-            HStack {
-                Button("立即同步") { book.sync() }.buttonStyle(JournalButton())
-                Spacer()
-                Button(role: .destructive) { disconnecting = true } label: {
-                    Text("停止同步").font(JournalStyle.TypeStyle.action).foregroundStyle(Color.destructive)
-                        .padding(.horizontal, JournalStyle.Space.small)
-                        .frame(minHeight: JournalStyle.actionHeight).contentShape(Rectangle())
+            HStack(spacing: JournalStyle.Space.medium) {
+                Image(systemName: connected ? JournalIcon.cloudBackup : JournalIcon.cloud)
+                    .font(.system(size: 19, weight: .medium)).foregroundStyle(Color.leaf)
+                    .frame(width: JournalStyle.fieldHeight, height: JournalStyle.fieldHeight)
+                    .background(Color.selection, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.button))
+                VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
+                    Text(connected ? "已连接 iCloud 云盘" : "仅保存在本机")
+                        .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
+                    if book.syncing {
+                        HStack { ProgressView().controlSize(.small); note(connected ? "正在合并日记…" : "正在检查日记库…") }
+                    } else if let last = book.lastSync, connected {
+                        note("上次写入  " + last.formatted(date: .abbreviated, time: .shortened))
+                    } else {
+                        note("同步每日 Markdown、SQLite 和媒体原件")
+                    }
                 }
-                .buttonStyle(JournalActionStyle(hover: .destructive.opacity(0.08), pressed: .destructive.opacity(0.15)))
-            }.disabled(book.syncing)
+            }
+            if connected {
+                if let issue = book.syncIssue { SettingsNotice(issue, warning: true) }
+                Text("保存后自动合并记录。云端文件为明文，含回收站。密钥和草稿只留在本机。")
+                HStack {
+                    Button("立即同步") { feedback = nil; errorText = nil; book.sync() }
+                        .buttonStyle(JournalButton()).disabled(book.readOnly)
+                    Spacer()
+                    Button(role: .destructive) { disconnecting = true } label: {
+                        Text("停止同步").font(JournalStyle.TypeStyle.action).foregroundStyle(Color.destructive)
+                            .padding(.horizontal, JournalStyle.Space.small)
+                            .frame(minHeight: JournalStyle.actionHeight).contentShape(Rectangle())
+                    }
+                    .buttonStyle(JournalActionStyle(hover: .destructive.opacity(0.08), pressed: .destructive.opacity(0.15)))
+                }.disabled(book.syncing)
+            } else {
+                Text("已有日记库？在 Mac 和 iPhone 上连接同一个私人文件夹，保存后自动合并记录。")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        Divider()
-        action("从 BAK 找回旧版本", JournalIcon.history) { pick(.history) }
-            .disabled(book.readOnly || book.syncing)
-        Text("选择 Backups 中的 .bak 文件。恢复时保留现有记录。").font(.caption)
+        if !connected { CloudFolderPicker() }
+        settingsGroup("历史备份") {
+            settingRow("从 BAK 找回旧版本", JournalIcon.history, navigates: false) { pick(.history) }
+                .disabled(book.readOnly || book.syncing)
+        }
+        note("在 Backups 中选择 .bak 文件。旧内容会另存为副本，保留现有记录。")
     }
 
     private func review(_ value: ImportReview) -> some View {
         let additions = value.items.filter { value.earlier[$0.id] == nil }
         let selected = value.transfer?.selected(includeUpdates: acceptEdits) ?? (acceptEdits ? value.items : additions)
-        return LazyVStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
-            Text(value.summary).font(.headline).foregroundStyle(Color.ink)
-            if !value.repairs.isEmpty {
-                Text("将为已有记录补回 \(value.repairs.reduce(0) { $0 + $1.media.count }) 个缺失的媒体原件。")
-            }
-            if !value.earlier.isEmpty {
-                Toggle("同时更新已有记录", isOn: $acceptEdits)
-                    .foregroundStyle(Color.ink)
-                Text(value.transfer != nil ? "将按记录编号合并。请核对正文和回收站状态，关闭此选项可只导入新增记录。" : "同名笔记库或同一天的块顺序变化可能影响匹配。请核对下方原文与来源，关闭此选项可只导入新增记录。")
-            }
-            if !value.warnings.isEmpty {
-                Text(value.warnings.prefix(8).joined(separator: "\n")).foregroundStyle(Color.caution)
-                if value.warnings.count > 8 { Text("还有 \(value.warnings.count - 8) 个问题。") }
-            }
-            if selected.contains(where: { !$0.media.isEmpty }) && value.library == nil {
-                Text(mediaSource == nil ? "记录包含图片或视频。若本机尚无原件，请选择含 Media 目录的解压文件夹或日记库。" : "已选择媒体来源。")
-                action("选择媒体来源文件夹", JournalIcon.folder) { pick(.mediaSource) }
-            }
-            HStack {
-                Button("返回") { book.importing = false; report = nil; mediaSource = nil }.buttonStyle(JournalButton(primary: false))
-                Spacer()
-                Button("确认导入") {
-                    let progress = begin("正在恢复媒体和日记…")
-                    Task {
-                        defer { busy = false }
-                        do {
-                            try await importSelection(selected, review: value, progress: progress.report)
-                            book.showSettings = false
-                            book.importing = false
-                            book.message = selected.isEmpty ? "已补回缺失的媒体原件" : "已导入 \(selected.count) 条记录"
-                            dismiss()
-                        } catch { errorText = error.localizedDescription }
+        let hasChanges = !value.items.isEmpty || !value.repairs.isEmpty
+        return VStack(spacing: 0) {
+            SettingsDocument(notices: [errorText, feedback], limit: busy ? 380 : 430) {
+                notices
+                section {
+                    Text(value.summary).font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
+                    if !hasChanges {
+                        note("没有可合并的内容。返回后可以重新选择来源。")
                     }
-                }.buttonStyle(JournalButton()).disabled(selected.isEmpty && value.repairs.isEmpty)
+                    if !value.repairs.isEmpty {
+                        Text("将为已有记录补回 \(value.repairs.reduce(0) { $0 + $1.media.count }) 个缺失的媒体原件。")
+                    }
+                    if !value.earlier.isEmpty {
+                        Toggle(isOn: $acceptEdits) {
+                            Text("同时更新已有记录")
+                                .foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .toggleStyle(.switch).controlSize(.small)
+                        note(value.transfer != nil ? "按记录编号合并。请核对正文和回收站状态，关闭后仅导入新增记录。"
+                             : "同名笔记库或块顺序变化可能影响匹配。请先核对下方原文与来源。")
+                    }
+                }
+                if !value.warnings.isEmpty { importWarnings(value.warnings) }
+                if selected.contains(where: { !$0.media.isEmpty }) && value.library == nil {
+                    VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                        note(mediaSource == nil ? "若本机缺少媒体原件，请选择含 Media 的解压文件夹或日记库。" : "已选择媒体来源。")
+                        actionGroup {
+                            settingRow("选择媒体来源文件夹", JournalIcon.folder, detail: mediaSource?.lastPathComponent ?? "",
+                                       navigates: false) { pick(.mediaSource) }
+                        }
+                    }
+                }
+                if !value.items.isEmpty { reviewItems(value, additions: additions) }
             }
+            HStack(spacing: JournalStyle.Space.medium) {
+                if hasChanges {
+                    VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
+                        if selected.isEmpty {
+                            Text(value.repairs.isEmpty ? "尚未选择记录" : "仅补回缺失的媒体")
+                        } else {
+                            Text("将导入 \(selected.count) 条")
+                        }
+                        if !acceptEdits && !value.earlier.isEmpty {
+                            note("跳过 \(value.earlier.count) 条更新")
+                        } else if !selected.isEmpty && !value.repairs.isEmpty {
+                            note("同时补回缺失的媒体")
+                        }
+                    }
+                    .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
+                    Spacer(minLength: 0)
+                    Button("确认导入") { confirmImport(selected, value: value) }
+                        .buttonStyle(JournalButton()).disabled(selected.isEmpty && value.repairs.isEmpty)
+                } else {
+                    Spacer()
+                    Button("完成", action: goBack).buttonStyle(JournalButton())
+                }
+            }.settingsFooter()
+        }
+        .disabled(busy)
+    }
+
+    private func importWarnings(_ warnings: [String]) -> some View {
+        VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+            SettingsNotice(warnings.prefix(3).joined(separator: "\n"), warning: true)
+            if warnings.count > 3 {
+                Button(showWarnings ? "收起其他提示" : "查看其余 \(warnings.count - 3) 条提示") {
+                    showWarnings.toggle()
+                }
+                .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf)
+                .buttonStyle(JournalActionStyle())
+                if showWarnings {
+                    LazyVStack(alignment: .leading, spacing: JournalStyle.Space.small) {
+                        ForEach(3..<warnings.count, id: \.self) { index in note(warnings[index]) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func reviewItems(_ value: ImportReview, additions: [JournalEntry]) -> some View {
+        LazyVStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
             ForEach(value.items.filter { value.earlier[$0.id] != nil }) { item in
-                reviewRow(item.day + (item.deletedAt == nil ? " · 更新" : " · 移至回收站")) {
+                let state = acceptEdits ? (item.deletedAt == nil ? "更新" : "移至回收站") : "暂不更新"
+                reviewRow(item.day + " · " + state) {
                     Text("原文").font(JournalStyle.TypeStyle.caption)
                     Text(verbatim: value.earlier[item.id] ?? "")
-                    Text("来源").font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.leaf)
+                    Text(item.deletedAt == nil ? "来源" : "来源 · 回收站")
+                        .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.leaf)
                         .padding(.top, JournalStyle.Space.tight)
                     Text(verbatim: item.markdownWithMedia).foregroundStyle(Color.ink)
                 }
             }
             ForEach(value.transfer?.conflictCopies ?? []) { item in
-                reviewRow(item.day + " · 同时保留的副本" + (item.deletedAt == nil ? "" : " · 回收站")) {
+                let state = acceptEdits ? "保留冲突副本" : "跳过冲突副本"
+                reviewRow(item.day + " · " + state + (item.deletedAt == nil ? "" : " · 回收站")) {
                     Text(verbatim: item.markdownWithMedia)
                 }
             }
-            if additions.count > 25 { Text("仅预览前 25 条新增记录。").font(.caption) }
+            if additions.count > 25 { note("仅预览前 25 条新增记录。") }
             ForEach(additions.prefix(25)) { item in
-                reviewRow(item.day + (item.deletedAt == nil ? "" : " · 回收站")) {
+                reviewRow(item.day + (item.deletedAt == nil ? " · 新增" : " · 回收站")) {
                     Text(verbatim: String(item.markdownWithMedia.prefix(160))).foregroundStyle(Color.ink).lineLimit(3)
                 }
             }
+        }
+    }
+
+    private func confirmImport(_ selected: [JournalEntry], value: ImportReview) {
+        guard !busy, !selected.isEmpty || !value.repairs.isEmpty else { return }
+        let progress = begin("正在恢复媒体和日记…")
+        Task {
+            defer { busy = false }
+            do {
+                try await importSelection(selected, review: value, progress: progress.report)
+                book.showSettings = false
+                book.importing = false
+                book.message = selected.isEmpty ? "已补回缺失的媒体原件" : "已导入 \(selected.count) 条记录"
+                dismiss()
+            } catch { errorText = error.localizedDescription }
         }
     }
 
@@ -596,11 +810,6 @@ struct SettingsPanel: View {
         VStack(alignment: .leading, spacing: JournalStyle.Space.medium) { content() }
             .frame(maxWidth: .infinity, alignment: .leading).padding(JournalStyle.Space.regular)
             .paperSurface(radius: JournalStyle.Radius.card)
-    }
-
-    private func action(_ label: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
-        settingRow(label, icon, action: action)
-            .padding(.horizontal, -JournalStyle.Space.small)
     }
 
     private struct Operation: Sendable {

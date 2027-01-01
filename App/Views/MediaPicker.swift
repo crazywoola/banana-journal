@@ -28,8 +28,8 @@ struct MediaPicker: ViewModifier {
             !book.importing && !book.savingBatch && book.mediaImports == 0 && draftID() != nil
     }
 
-    var button: some View {
-        Menu {
+    var sources: some View {
+        Group {
             Button("从照片中选择", systemImage: "photo.on.rectangle") {
                 state.requestedDraft = draftID()
                 state.showPhotos = true
@@ -38,7 +38,11 @@ struct MediaPicker: ViewModifier {
                 state.requestedDraft = draftID()
                 state.showFiles = true
             }
-        } label: {
+        }.disabled(!available)
+    }
+
+    var button: some View {
+        Menu { sources } label: {
             if state.importing {
                 ProgressView().controlSize(.small).frame(width: JournalStyle.tool, height: JournalStyle.tool)
             } else {

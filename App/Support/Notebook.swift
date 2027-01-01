@@ -121,19 +121,102 @@ final class Notebook {
     var message: String?
     private(set) var libraryRevision = 0
     private(set) var activePage = JournalPage.journal
-    private(set) var topicOrigin: JournalPage?
+    // Only navigation state lives here. A return always uses the current catalog,
+    // so edits, removals and sync changes are reflected even after a round trip.
+    private struct Location {
+        let page: JournalPage
+        let feed: Feed
+        let query: String
+        let mood: String?
+        let newestFirst: Bool
+        let draftVisible: Bool
+    }
+    private var path = [Location]()
+    var graphCenter: String?
+    private(set) var graphSession = UUID()
+    var discoveryPosition = 0
+    var draftVisible = false
+
+    var topicOrigin: JournalPage? {
+        guard activePage == .journal, case .topic = feed else { return nil }
+        return path.last?.page
+    }
+
+    var returnTitle: String {
+        guard let origin = path.last else { return activePage == .journal ? "全部" : "日记" }
+        if origin.page != .journal { return origin.page.rawValue }
+        switch origin.feed {
+        case .all: return origin.query.isEmpty && origin.mood == nil ? "日记" : "筛选结果"
+        case .topic: return "主题记录"
+        default: return origin.feed.title
+        }
+    }
+
+    private func rememberLocation() {
+        if path.count == 32 { path.removeFirst() }
+        path.append(Location(page: activePage, feed: feed, query: query, mood: moodFilter,
+                             newestFirst: newestFirst, draftVisible: draftVisible))
+    }
+
+    func goBack() {
+        guard canNavigate else { return }
+        guard let previous = path.popLast() else { select(.all); return }
+        activePage = previous.page
+        feed = previous.feed
+        moodFilter = previous.mood
+        query = previous.query
+        newestFirst = previous.newestFirst
+        draftVisible = previous.draftVisible
+        focusEditor = false
+        showSidebar = false
+        showSearch = false
+        jump += 1
+    }
     var canNavigate: Bool {
         editing == nil && !writing && !composingText && !showSetup && !showWeek &&
         !savingBatch && !importing && !showSettings && mediaImports == 0
     }
 
-    // Moving between workspaces keeps the current feed, filters and draft intact.
+    // Sidebar destinations are peers. Following a link inside a page instead
+    // pushes its source, including the filters that produced the current results.
     func openPage(_ page: JournalPage) {
         guard canNavigate else { return }
+        if page != activePage {
+            if activePage == .journal {
+                if path.last?.page == page { goBack(); return }
+                rememberLocation()
+                if page == .graph, case .topic(let name) = feed { centerGraph(on: name) }
+            } else {
+                while let previous = path.last, previous.page != .journal { path.removeLast() }
+                if page == .journal { _ = path.popLast() }
+            }
+        }
         focusEditor = false
         showSearch = false
         showSidebar = false
         activePage = page
+    }
+
+    private func centerGraph(on name: String) {
+        guard graphCenter != name else { return }
+        graphCenter = name
+        graphSession = UUID()
+    }
+
+    func openGraph(for name: String) {
+        guard canNavigate else { return }
+        if activePage != .graph {
+            if path.last?.page == .graph {
+                goBack()
+            } else {
+                rememberLocation()
+                activePage = .graph
+                focusEditor = false
+                showSearch = false
+                showSidebar = false
+            }
+        }
+        centerGraph(on: name)
     }
 
     var feed = Feed.all
@@ -155,7 +238,10 @@ final class Notebook {
         guard canFocusWrite else { return }
         showSearch = false
         writing.toggle()
-        if editing == nil { focusEditor = true }
+        if editing == nil {
+            draftVisible = true
+            focusEditor = true
+        }
         flushDraft()
     }
     var showSettings = false
@@ -466,16 +552,18 @@ final class Notebook {
         return newestFirst ? filtered : filtered.reversed()
     }
 
-    func select(_ next: Feed) {
+    func select(_ next: Feed, retainingSource: Bool = false) {
         guard mediaImports == 0 else { message = "正在添加图片或视频，请稍候"; return }
         guard editing == nil else { message = "请先保存或取消正在编辑的记录"; return }
-        if case .topic = next {
-            if activePage != .journal { topicOrigin = activePage }
-        } else {
-            topicOrigin = nil
+        if retainingSource && (activePage != .journal || next != feed || !query.isEmpty || moodFilter != nil) {
+            rememberLocation()
+        } else if !retainingSource {
+            path.removeAll()
         }
         activePage = .journal
         feed = next
+        focusEditor = false
+        draftVisible = false
         query = ""
         moodFilter = nil
         showWeek = false
@@ -522,6 +610,7 @@ final class Notebook {
         if !next.text.isEmpty && next.text.last?.isNewline != true { next.text += "\n" }
         next.text += JournalReference.markdown(for: target) + "\n"
         draft = next
+        draftVisible = true
         jump += 1
         focusEditor = true
     }
@@ -696,6 +785,9 @@ final class Notebook {
         focusEditor = false
         sidebarHidden = false
         newestFirst = true
+        graphCenter = nil
+        graphSession = UUID()
+        discoveryPosition = 0
         message = nil
         problem = nil
         indexIssue = false

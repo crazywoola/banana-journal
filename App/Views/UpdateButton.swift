@@ -29,14 +29,22 @@ struct UpdateButton: View {
             .accessibilityIdentifier("settings.check-updates")
     }
 
-    private func label(_ title: String) -> some View {
-        Text(verbatim: title)
-            .font(JournalStyle.TypeStyle.label)
-            .foregroundStyle(Color.leaf)
-            .lineLimit(1)
-            .padding(.horizontal, JournalStyle.Space.small)
-            .frame(minHeight: JournalStyle.tool)
-            .contentShape(Rectangle())
+    private func label(_ title: String, loading: Bool = false) -> some View {
+        HStack(spacing: JournalStyle.Space.tight) {
+            if loading {
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+            } else {
+                #if os(macOS)
+                Image(systemName: JournalIcon.refresh).accessibilityHidden(true)
+                #endif
+            }
+            Text(verbatim: title).lineLimit(1)
+        }
+        .font(JournalStyle.TypeStyle.label)
+        .foregroundStyle(Color.leaf)
+        .padding(.horizontal, JournalStyle.Space.small)
+        .frame(minHeight: JournalStyle.tool)
+        .contentShape(Rectangle())
     }
 
     private var control: some View {
@@ -44,7 +52,7 @@ struct UpdateButton: View {
         Button { check?() } label: { label("检查更新…") }
             .disabled(check == nil)
         #else
-        Button { checking = true } label: { label(checking ? "检查中…" : "检查更新") }
+        Button { checking = true } label: { label(checking ? "检查中" : "检查更新", loading: checking) }
             .disabled(checking)
             .task(id: checking) {
                 guard checking else { return }

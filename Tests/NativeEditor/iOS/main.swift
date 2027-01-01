@@ -82,6 +82,7 @@ func runTests() {
     check(view.font == originalFont && view.selectedRange == caret(6), "Defer font changes while composing")
     command("\r")
     command("b")
+    command("k")
     check(submissions == 0 && view.contents == "前🍌hou后", "Block submit and formatting during composition")
     view.insertText("猴")
     check(!composing && writes == ["前🍌猴后"], "Commit Chinese candidate once")
@@ -121,6 +122,25 @@ func runTests() {
     view.selectedRange = NSRange(location: 0, length: draft.utf16.count)
     view.insertAtSelection("- [ ] ")
     check(draft == "- [ ] 今日は晴れ\n- [ ] Hello, café 👨‍👩‍👧‍👦!", "Format multiple lines")
+
+    draft = "前🍌后"
+    update()
+    view.selectedRange = caret(3)
+    command("k")
+    check(draft == "前🍌[[]]后" && view.selectedRange == caret(5), "Place the caret between topic brackets")
+    mark("yue")
+    command("k")
+    check(composing && draft == "前🍌[[]]后", "Keep active topic conversion intact")
+    view.insertText("月")
+    let beforeExit = writes.count
+    view.insertAtSelection("[[")
+    check(draft == "前🍌[[月]]后" && view.selectedRange == caret(8) && writes.count == beforeExit,
+          "Exit a topic without overwriting text or publishing an edit")
+    view.selectedRange = (draft as NSString).range(of: "月")
+    command("k")
+    check(draft == "前🍌月后" && view.selectedRange == NSRange(location: 3, length: 1), "Unwrap selection")
+    view.insertAtSelection("[[")
+    check(draft == "前🍌[[月]]后" && view.selectedRange == NSRange(location: 5, length: 1), "Wrap selection")
 
     draft = "café"
     update()

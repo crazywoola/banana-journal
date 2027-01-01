@@ -104,7 +104,18 @@ enum JournalStyle {
 
     enum Schedule {
         static let contentWidth: CGFloat = 7 * 42
-        static let sheetHeight: CGFloat = 558
+        static let shortcutHeight: CGFloat = 44
+        #if os(iOS)
+        // Fit all six weeks above the fixed time and save rows. Keep the
+        // scroll fallback for landscape and smaller available heights.
+        static var sheetHeight: CGFloat {
+            let chrome = Space.large + Space.small + tool + 3 * Space.medium
+            let presets = shortcutHeight + 2 * Space.tight + Space.small
+            let calendar = tool + Space.tight + Space.large + 6 * CalendarMetrics.schedule.rowHeight
+            let footer = rowHeight + Space.small + actionHeight
+            return chrome + presets + calendar + footer
+        }
+        #endif
     }
 
     enum Review {

@@ -111,6 +111,7 @@ struct Sidebar: View {
     private static let iconWidth: CGFloat = 19
     private static let toolInset: CGFloat = 6
     @State private var topicLimit = Sidebar.topicBatchSize
+    @State private var shortWindow = false
 
     private var compact: Bool {
         #if os(macOS)
@@ -156,9 +157,10 @@ struct Sidebar: View {
         }
         .foregroundStyle(Color.ink)
         .padding(.horizontal, compact ? JournalStyle.Space.regular : JournalStyle.sidebarInset)
-        .padding(.bottom, JournalStyle.Space.medium)
+        .padding(.bottom, shortWindow ? JournalStyle.Space.small : JournalStyle.Space.medium)
         #if os(macOS)
         .padding(.top, JournalStyle.sidebarTop)
+        .onGeometryChange(for: Bool.self) { $0.size.height < 610 } action: { shortWindow = $0 }
         #else
         .padding(.top, JournalStyle.sheetInset)
         #endif
@@ -190,10 +192,12 @@ struct Sidebar: View {
                     destinations
                     separator
                     topicHeader
-                    let room = JournalStyle.sidebarTopicHeight * 3 + JournalStyle.Space.tight
+                    let room = JournalStyle.sidebarTopicHeight * (shortWindow ? 1 : 3) + JournalStyle.Space.tight
                     ScrollView { topicRows }
                         .padding(.bottom, JournalStyle.Space.tight)
-                        .frame(minHeight: room, idealHeight: room, maxHeight: .infinity)
+                        // Let ViewThatFits budget the rows, then give the footer
+                        // priority while crossing between compact and full heights.
+                        .frame(minHeight: 0, idealHeight: room, maxHeight: .infinity)
                 }
             }
             ScrollView {
@@ -265,7 +269,7 @@ struct Sidebar: View {
         }
         .frame(height: 36)
         .padding(.horizontal, compact ? 0 : Self.toolInset)
-        .padding(.bottom, compact ? JournalStyle.Space.small : JournalStyle.Space.regular)
+        .padding(.bottom, compact || shortWindow ? JournalStyle.Space.small : JournalStyle.Space.regular)
     }
 
     #if os(macOS)
@@ -285,7 +289,7 @@ struct Sidebar: View {
                     if searching && book.activePage != .journal { book.openPage(.journal) }
                     book.showSearch = searching
                 }
-                .padding(.bottom, JournalStyle.Space.medium)
+                .padding(.bottom, shortWindow ? JournalStyle.Space.small : JournalStyle.Space.medium)
         }
     }
     #endif
@@ -386,7 +390,7 @@ struct Sidebar: View {
 
     private var separator: some View {
         Rectangle().fill(Color.hairline).frame(height: 1)
-            .padding(.vertical, compact ? 5 : 7).padding(.horizontal, 6)
+            .padding(.vertical, compact || shortWindow ? 5 : 7).padding(.horizontal, 6)
     }
 
     private func selected(_ feed: Feed) -> Bool {

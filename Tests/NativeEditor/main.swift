@@ -106,6 +106,7 @@ func runTests() {
     check(view.string == "前🍌hou后" && view.selectedRange().location == 6, "Redraw preserves composition")
     check(command("\r") && submissions == 0, "Do not submit while composing")
     check(command("b") && view.string == "前🍌hou后", "Do not format a marked range")
+    check(command("k") && view.string == "前🍌hou后" && composing, "Do not insert a topic while composing")
     view.insertText("猴", replacementRange: current)
     check(!composing && draft == "前🍌猴后", "Commit Chinese candidate")
     checkPalette(.light)
@@ -211,6 +212,11 @@ func runTests() {
     format("**", "|**🍌好**|啊", "|🍌好|啊")
     format("[[", "🍌|好|啊", "🍌[[|好|]]啊")
     format("[[", "🍌[[|好|]]啊", "🍌|好|啊")
+    format("⌘k", "前🍌||后", "前🍌[[||]]后")
+    format("⌘k", "前🍌[[||]]后", "前🍌||后")
+    format("⌘k", "前🍌[[東京||]]后", "前🍌[[東京]]||后")
+    format("[[", "[[阅读/书籍||]]", "[[阅读/书籍]]||")
+    format("[[", "上一行[[旧\n普通||]]", "上一行[[旧\n普通[[||]]]]")
     format("~~", "|abc|", "~~|abc|~~")
     format("`", "|abc|", "`|abc|`")
     format("#", "abc||", "abc #||")
@@ -381,6 +387,35 @@ func runTests() {
     update()
     settle()
     check(!view.hasFocus, "Resign first responder")
+
+    // Quick capture starts focused. Test with SwiftUI state so a missed
+    // binding subscription cannot be hidden by a manual update().
+    struct EmptyCapture: View {
+        @State var text = ""
+        @State var focused = true
+        @State var composing = false
+        @State var insertion: String?
+        let ready: (Binding<String?>) -> Void
+
+        var body: some View {
+            NativeJournalEditor(text: $text, focused: $focused, isComposing: $composing,
+                                insertion: $insertion, onSubmit: {})
+                .onAppear { ready($insertion) }
+        }
+    }
+    var toolbar: Binding<String?>?
+    let host = NSHostingView(rootView: EmptyCapture { toolbar = $0 })
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    settle { toolbar != nil && window.firstResponder is JournalTextView }
+    let capture = window.firstResponder as! JournalTextView
+    toolbar?.wrappedValue = "[["
+    settle {
+        host.layoutSubtreeIfNeeded()
+        return capture.string == "[[]]"
+    }
+    check(capture.selectedRange() == NSRange(location: 2, length: 0) && toolbar?.wrappedValue == nil,
+          "First toolbar tap in an empty, automatically focused editor")
     print("macOS native editor: \(passed) checks passed")
 }
 

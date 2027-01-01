@@ -5,6 +5,11 @@ struct ReviewPanel: View {
     @Environment(Notebook.self) private var book
     @Environment(\.dismiss) private var dismiss
     @State private var week: WeekReview?
+
+    private struct ReviewRequest: Equatable {
+        let today: String
+        let revision: Int
+    }
     #if os(iOS)
     @State private var summaryHeight: CGFloat = 424
 
@@ -16,6 +21,7 @@ struct ReviewPanel: View {
     #endif
 
     var body: some View {
+        let request = ReviewRequest(today: book.today, revision: book.libraryRevision)
         VStack(alignment: .leading, spacing: 0) {
             JournalSheetHeader(title: "一周回顾") { dismiss() }
                 .padding(.horizontal, JournalStyle.sheetInset)
@@ -55,25 +61,25 @@ struct ReviewPanel: View {
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review.panel")
-        .task(id: book.today) {
+        .task(id: request) {
             let entries = book.entries
-            let result = await Task.detached { WeekReview(entries: entries) }.value
+            let result = await Task.detached {
+                WeekReview(entries: entries, now: CalendarDay.date(request.today) ?? Date())
+            }.value
             if !Task.isCancelled { week = result }
         }
     }
 
     private func summary(_ week: WeekReview) -> some View {
         VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
-            Text(overview(week))
-                .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet)
-                .fixedSize(horizontal: false, vertical: true)
+            overview(week)
             chart(week)
             if !week.topics.isEmpty {
                 VStack(alignment: .leading, spacing: JournalStyle.Space.tight) {
                     Text("常写主题").font(JournalStyle.TypeStyle.action)
                         .accessibilityAddTraits(.isHeader)
                     ForEach(week.topics, id: \.self) { name in
-                        Button { book.select(.topic(name)) } label: {
+                        Button { book.select(.topic(name), retainingSource: true) } label: {
                             HStack(spacing: JournalStyle.Space.small) {
                                 Image(systemName: book.taggedNames.contains(name) ? JournalIcon.tag : JournalIcon.link)
                                     .frame(width: 18).foregroundStyle(Color.leaf)
@@ -86,7 +92,9 @@ struct ReviewPanel: View {
                             .frame(minHeight: JournalStyle.rowHeight)
                             .padding(.horizontal, JournalStyle.Space.small)
                         }
-                        .buttonStyle(JournalActionStyle()).help(name)
+                        .buttonStyle(JournalActionStyle())
+                        .padding(.horizontal, -JournalStyle.Space.small)
+                        .help("查看「\(name)」的记录")
                         .accessibilityLabel(name).accessibilityIdentifier("review.topic." + name)
                     }
                 }
@@ -96,10 +104,21 @@ struct ReviewPanel: View {
         .padding(.bottom, JournalStyle.Space.regular)
     }
 
-    private func overview(_ week: WeekReview) -> String {
-        if week.total == 0 { return "最近 7 天还没有记录。" }
-        let activity = "最近 7 天写了 \(week.total) 条记录"
-        return week.pending == 0 ? activity + "。" : activity + "，其中 \(week.pending) 条有未完成的待办。"
+    private func overview(_ week: WeekReview) -> some View {
+        HStack(spacing: JournalStyle.Space.small) {
+            if week.total == 0 {
+                Text("最近 7 天还没有记录。")
+            } else {
+                Text("最近 7 天写了 \(week.total) 条记录")
+                if week.pending > 0 {
+                    Spacer(minLength: 0)
+                    Label("\(week.pending) 条含未完成待办", systemImage: JournalIcon.tasks)
+                        .font(JournalStyle.TypeStyle.caption)
+                }
+            }
+        }
+        .font(JournalStyle.TypeStyle.body).foregroundStyle(Color.quiet)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func chart(_ week: WeekReview) -> some View {
@@ -107,8 +126,9 @@ struct ReviewPanel: View {
         return HStack(spacing: JournalStyle.Space.tight) {
             ForEach(week.days) { day in
                 let today = day.id == book.today
+                let weekday = CalendarDay.date(day.id).map { JournalDate.weekday($0) } ?? ""
                 let height = JournalStyle.Review.plotHeight * CGFloat(day.count) / CGFloat(peak)
-                Button { book.select(.day(day.id)) } label: {
+                Button { book.select(.day(day.id), retainingSource: true) } label: {
                     VStack(spacing: JournalStyle.Space.small) {
                         // Equal hit areas include the blank space above shorter bars.
                         VStack(spacing: JournalStyle.Space.tight) {
@@ -120,17 +140,21 @@ struct ReviewPanel: View {
                                 .frame(height: max(4, height))
                         }
                         .frame(height: JournalStyle.Review.plotHeight + JournalStyle.Space.large, alignment: .bottom)
-                        Text(String(day.id.suffix(5)).replacingOccurrences(of: "-", with: "/"))
-                            .font(.system(size: 11, weight: today ? .semibold : .regular, design: .rounded))
-                            .foregroundStyle(today ? Color.ink : .quiet)
+                        VStack(spacing: JournalStyle.Space.tight) {
+                            Text(today ? "今天" : "周" + weekday.suffix(1))
+                                .foregroundStyle(today ? Color.leaf : .ink)
+                            Text(String(day.id.suffix(5)).replacingOccurrences(of: "-", with: "/"))
+                                .font(.system(size: 11, weight: today ? .semibold : .regular, design: .rounded))
+                                .foregroundStyle(Color.quiet)
+                        }
                     }
                     .font(JournalStyle.TypeStyle.caption).lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity).padding(.vertical, JournalStyle.Space.small)
                 }
                 .buttonStyle(JournalActionStyle())
-                .accessibilityLabel("\(day.id)，\(day.count) 条")
+                .accessibilityLabel("\(day.id)，\(today ? "今天" : weekday)，\(day.count) 条")
                 .accessibilityIdentifier("review.day." + day.id)
-                .help("查看 \(day.id) 的记录")
+                .help("查看 \(day.id) 的记录（\(day.count) 条）")
             }
         }
         .padding(JournalStyle.Space.small)

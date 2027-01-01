@@ -14,6 +14,8 @@ struct KeyPanel: View {
     @State private var request: Task<Void, Never>?
     @State private var failure: String?
     @State private var removing = false
+    @State private var discarding = false
+    @State private var pendingProvider: InsightProvider?
     @FocusState private var editingModel: Bool
     @FocusState private var editingKey: Bool
 
@@ -25,37 +27,33 @@ struct KeyPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            JournalSheetHeader(title: "关联洞察") { dismiss() }
+            JournalSheetHeader(title: "关联洞察") { leaveProvider() }
                 .padding(.horizontal, JournalStyle.sheetInset)
                 .padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.Space.medium)
-            ScrollView {
-                VStack(alignment: .leading, spacing: JournalStyle.Space.regular) {
-                    journalAccess
-                    Picker("供应商", selection: Binding(get: { provider }, set: select)) {
+            SettingsDocument(limit: failure == nil ? 500 : 430, spacing: JournalStyle.Space.medium) {
+                HStack {
+                    Text("供应商").font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
+                    Spacer(minLength: JournalStyle.Space.small)
+                    Picker("供应商", selection: Binding(get: { provider }, set: { leaveProvider(for: $0) })) {
                         ForEach(InsightProvider.allCases, id: \.self) { option in
                             Text(option.rawValue).tag(option)
                         }
-                    }.pickerStyle(.segmented).labelsHidden()
-                    credential
-                    modelSelection
-                    HStack(alignment: .top, spacing: JournalStyle.Space.small) {
-                        Image(systemName: JournalIcon.privacy).foregroundStyle(Color.leaf)
-                            .frame(width: 20).accessibilityHidden(true)
-                        privacy
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .disabled(request != nil)
                 }
-                .font(JournalStyle.TypeStyle.body)
-                .foregroundStyle(Color.quiet)
-                .lineSpacing(3)
-                .padding(.horizontal, JournalStyle.sheetInset)
-                .journalScrollContent()
+                credential
+                modelSelection
+                HStack(alignment: .top, spacing: JournalStyle.Space.small) {
+                    Image(systemName: JournalIcon.privacy).foregroundStyle(Color.leaf)
+                        .frame(width: 20).accessibilityHidden(true)
+                    privacy
+                }
+                journalAccess
             }
-            .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
             VStack(alignment: .leading, spacing: JournalStyle.Space.medium) {
                 if let failure {
-                    Text(failure).font(.callout).foregroundStyle(Color.destructive)
-                        .fixedSize(horizontal: false, vertical: true)
+                    SettingsNotice(failure, warning: true)
                 }
                 HStack {
                     if configured {
@@ -70,17 +68,23 @@ struct KeyPanel: View {
                     Spacer()
                     Button(key.isEmpty ? "保存设置" : "保存密钥", action: save)
                         .buttonStyle(JournalButton())
-                        .disabled(request != nil || destination.model.isEmpty)
+                        .disabled(request != nil || !provider.accepts(destination.model))
                 }
             }
-            .padding(.horizontal, JournalStyle.sheetInset)
-            .padding(.top, JournalStyle.Space.regular).padding(.bottom, JournalStyle.sheetInset)
+            .settingsFooter()
         }
-        .sheetSize(480, 604)
+        .settingsSheet()
         .foregroundStyle(Color.ink).tint(Color.leaf)
+        .interactiveDismissDisabled(!key.isEmpty)
         .onAppear { select(InsightPreferences.load(in: book.insightDefaults).provider) }
         .onDisappear(perform: clearInput)
         .onChange(of: phase) { if phase == .background { clearInput() } }
+        .confirmationDialog("放弃尚未保存的 \(provider.rawValue) 密钥？", isPresented: $discarding, titleVisibility: .visible) {
+            Button("放弃输入", role: .destructive) {
+                if let pendingProvider { select(pendingProvider) } else { dismiss() }
+            }
+            Button("继续编辑", role: .cancel) {}
+        }
         .confirmationDialog("移除本机的 \(provider.rawValue) 密钥？", isPresented: $removing, titleVisibility: .visible) {
             Button("移除密钥", role: .destructive) {
                 do { try InsightKey.remove(provider); clearInput(); dismiss() }
@@ -93,23 +97,26 @@ struct KeyPanel: View {
 
     private var journalAccess: some View {
         VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
-            Text("先写下来，AI 随你选。")
-                .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
-                .accessibilityAddTraits(.isHeader)
-            Text("写日记无需设置 AI。想找出几篇日记之间的联系，可以用下方的服务，也可以在支持本地文件夹的 AI 工具中打开 Journals，直接读取 Markdown。")
-                .accessibilityIdentifier("insight.own-ai")
-            Text("授权前请确认上传范围。只想分享几篇时，建议单独复制。")
-            #if os(macOS)
-            Button {
-                failure = book.revealJournalFolder()
-            } label: {
-                Label("在访达中打开 Journals", systemImage: JournalIcon.folder)
-                    .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+            HStack {
+                Text("先写下来，AI 随你选。")
+                    .font(JournalStyle.TypeStyle.action).foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                #if os(macOS)
+                Spacer()
+                Button {
+                    failure = book.revealJournalFolder()
+                } label: {
+                    Label("在访达中打开 Journals", systemImage: JournalIcon.folder)
+                        .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.tool)
+                }
+                .buttonStyle(JournalActionStyle()).foregroundStyle(Color.leaf)
+                .padding(.trailing, -JournalStyle.Space.small)
+                .accessibilityIdentifier("insight.reveal-journals")
+                #endif
             }
-            .buttonStyle(JournalActionStyle()).foregroundStyle(Color.leaf)
-            .padding(.leading, -JournalStyle.Space.small)
-            .accessibilityIdentifier("insight.reveal-journals")
-            #else
+            Text("写日记无需设置 AI。也可以用自己的 AI 工具打开 Journals，读取 Markdown。授权前请核对上传范围，或只复制想分享的几篇。")
+                .accessibilityIdentifier("insight.own-ai")
+            #if os(iOS)
             Label("文件 → 我的 iPhone 或 iPad → 蕉记 → Journals", systemImage: JournalIcon.folder)
                 .foregroundStyle(Color.leaf)
             #endif
@@ -145,7 +152,7 @@ struct KeyPanel: View {
                 .journalField(focused: editingKey)
                 .disabled(request != nil)
                 .onChange(of: key) { catalog = nil; failure = nil }
-            Text("各供应商的密钥分别保存在本机钥匙串，其他设备需单独设置。")
+            Text("密钥按供应商分开保存在本机钥匙串，不会同步到其他设备。")
                 .font(JournalStyle.TypeStyle.caption)
         }
     }
@@ -202,12 +209,15 @@ struct KeyPanel: View {
                     .journalField(focused: editingModel)
                     .onChange(of: model) { failure = nil }
             }
-            if let catalog {
+            if manual && !destination.model.isEmpty && !provider.accepts(destination.model) {
+                Text("请填写 \(provider.rawValue) 的文本模型 ID。")
+                    .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.caution)
+            } else if let catalog {
                 Text(catalog.contains(destination.model) ? "获取到 \(catalog.count) 个文本模型候选。"
                      : "当前模型不在返回的列表中，请核对模型 ID 或重新选择。")
                     .font(JournalStyle.TypeStyle.caption)
             } else {
-                Text("获取列表仅使用 \(provider.rawValue) 密钥，不会发送日记。也可直接选择预设或手动输入。")
+                Text("获取列表仅使用 \(provider.rawValue) 密钥，不会发送日记。")
                     .font(JournalStyle.TypeStyle.caption)
             }
         }
@@ -231,6 +241,18 @@ struct KeyPanel: View {
         }
         .buttonStyle(JournalActionStyle()).foregroundStyle(Color.leaf)
         .padding(.leading, -JournalStyle.Space.small)
+    }
+
+    private func leaveProvider(for next: InsightProvider? = nil) {
+        guard next != provider else { return }
+        if !key.isEmpty {
+            pendingProvider = next
+            discarding = true
+        } else if let next {
+            select(next)
+        } else {
+            dismiss()
+        }
     }
 
     private func select(_ next: InsightProvider) {

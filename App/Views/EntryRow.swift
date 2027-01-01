@@ -58,15 +58,22 @@ struct EntryRow: View {
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundStyle(Color.quiet)
                     .padding(.leading, JournalStyle.Space.small)
+                    if let removed = entry.deletedAt {
+                        let day = CalendarDay.key(removed)
+                        let date = day == book.today ? "今天" : JournalDate.heading(removed, year: day.prefix(4) != book.today.prefix(4))
+                        Text("·  \(date)移入")
+                            .font(JournalStyle.TypeStyle.caption).foregroundStyle(Color.quiet)
+                            .padding(.leading, JournalStyle.Space.small).lineLimit(1)
+                    }
                     Spacer(minLength: JournalStyle.Space.tight)
                     HStack(spacing: JournalStyle.Space.tight) { controls }.fixedSize()
                 }
                 let isLong = entry.text.utf8.count > 3000 || entry.text.prefix(2000).filter(\.isNewline).count > 14
                 let clipped = !expanded && isLong
                 if !entry.text.isEmpty {
-                    MarkdownBody(text: clipped ? excerpt : entry.text, onTopic: browseTopic ?? { book.select(.topic($0)) },
-                                 onReference: openReference, onToggleTask: { line in
-                        if entry.deletedAt == nil && book.editing == nil {
+                    MarkdownBody(text: clipped ? excerpt : entry.text, onTopic: browseTopic ?? { book.select(.topic($0), retainingSource: true) },
+                                 onReference: openReference, onToggleTask: entry.deletedAt != nil || book.readOnly ? nil : { line in
+                        if book.editing == nil {
                             book.change(entry.id) { $0.text = MarkdownPreview.togglingTask(in: $0.text, line: line) }
                         }
                     })
@@ -128,7 +135,7 @@ struct EntryRow: View {
                 JournalMenuIcon(icon: JournalIcon.more)
             }.quietMenu().help("更多操作").accessibilityLabel("更多操作")
         } else {
-            Button("恢复记录") { book.change(entry.id) { $0.deletedAt = nil } }
+            Button("恢复记录", action: restore).disabled(book.readOnly)
                 .buttonStyle(JournalButton(primary: false))
         }
     }
@@ -154,10 +161,18 @@ struct EntryRow: View {
             Button("复制 Markdown", systemImage: JournalIcon.copy) { Clipboard.copy(entry.markdownWithMedia) }
             Divider()
             Button("移至回收站", systemImage: JournalIcon.trash, role: .destructive) {
-                book.change(entry.id) { $0.deletedAt = Date() }
+                if book.change(entry.id, { $0.deletedAt = Date() }) {
+                    book.message = "已移入回收站，随时可以恢复"
+                }
             }
         } else {
-            Button("恢复记录") { book.change(entry.id) { $0.deletedAt = nil } }
+            Button("恢复记录", action: restore).disabled(book.readOnly)
+        }
+    }
+
+    private func restore() {
+        if book.change(entry.id, { $0.deletedAt = nil }) {
+            book.message = "已恢复到 \(entry.day) 的日记"
         }
     }
 

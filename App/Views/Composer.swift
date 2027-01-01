@@ -12,6 +12,30 @@ extension EnvironmentValues {
     }
 }
 
+/// Share the native selection-aware command across all capture surfaces.
+struct TopicInsertButton: View {
+    @Binding var insertion: String?
+    var compact = false
+
+    var body: some View {
+        Button { insertion = "[[" } label: {
+            HStack(spacing: 2) {
+                if !compact { Text("[[") }
+                Text("话题")
+                if !compact { Text("]]") }
+            }
+            .font(JournalStyle.TypeStyle.label).foregroundStyle(Color.leaf).fixedSize()
+            .padding(.horizontal, compact ? 2 : JournalStyle.Space.tight)
+            .frame(minWidth: JournalStyle.tool, minHeight: JournalStyle.tool)
+        }
+        .buttonStyle(JournalActionStyle())
+        .accessibilityLabel("插入话题")
+        .accessibilityHint("选中文字可转成话题，输入话题后再点一次继续写正文")
+        .accessibilityIdentifier("editor.topic")
+        .help("插入话题  ⌘K\n选中文字可直接转为话题")
+    }
+}
+
 struct Composer: View {
     @Environment(Notebook.self) private var book
     @Binding var text: String
@@ -126,9 +150,10 @@ struct Composer: View {
                     JournalMoodPicker(mood: $mood) { showingMoods = false }
                 }
                 ViewThatFits(in: .horizontal) {
-                    editingTools(compact: false)
-                    editingTools(compact: true)
-                    editingTools(compact: true, narrow: true)
+                    editingTools(.full)
+                    editingTools(.compact)
+                    editingTools(.narrow)
+                    editingTools(.minimal)
                 }
                 Spacer(minLength: 1)
                 if let cancel, !writing {
@@ -215,20 +240,25 @@ struct Composer: View {
         insertion = JournalReference.markdown(for: entry)
     }
 
-    private func editingTools(compact: Bool, narrow: Bool = false) -> some View {
+    private enum ToolbarLayout { case full, compact, narrow, minimal }
+
+    private func editingTools(_ layout: ToolbarLayout) -> some View {
+        let compact = layout != .full
+        let narrow = layout == .narrow || layout == .minimal
         #if os(iOS)
         let showKeyboard = focused && !writing && !preview
         #else
         let showKeyboard = false
         #endif
-        let previewInMenu = narrow && showKeyboard
+        let previewInMenu = !preview && (layout == .minimal || (compact && showKeyboard))
         return HStack(spacing: 2) {
             if !preview {
-                attachments.button.disabled(composing)
+                if layout != .minimal { attachments.button.disabled(composing) }
                 if !compact {
                     ToolButton(icon: JournalIcon.tag, label: "添加标签") { insertion = "#" }.disabled(composing)
-                    ToolButton(icon: JournalIcon.link, label: "插入双链 [[主题]]") { insertion = "[[" }.disabled(composing)
                 }
+                TopicInsertButton(insertion: $insertion, compact: layout == .minimal)
+                    .disabled(composing)
                 if !narrow {
                     ToolButton(icon: JournalIcon.reference, label: "引用日记") {
                         pickingReference = true
@@ -237,7 +267,7 @@ struct Composer: View {
                 if compact {
                     Menu {
                         Button("添加标签", systemImage: JournalIcon.tag) { insertion = "#" }
-                        Button("插入双链 [[主题]]", systemImage: JournalIcon.link) { insertion = "[[" }
+                        if layout == .minimal { attachments.sources }
                         if narrow {
                             Button("引用日记", systemImage: JournalIcon.reference) { pickingReference = true }
                         }
@@ -272,7 +302,7 @@ struct Composer: View {
 
     private func openTopic(_ name: String) {
         if book.editing == nil && writing { book.toggleWriting() }
-        book.select(.topic(name))
+        book.select(.topic(name), retainingSource: true)
     }
 
     private var writingBar: some View {

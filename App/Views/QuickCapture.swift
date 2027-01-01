@@ -78,6 +78,7 @@ struct QuickCapturePanel: View {
                 }
                 attachments.button.disabled(composing || blocked != nil)
                 ToolButton(icon: JournalIcon.tag, label: "添加标签") { insertion = "#" }.disabled(composing)
+                TopicInsertButton(insertion: $insertion).disabled(composing)
                 Spacer(minLength: 0)
                 if let message = storageError ?? blocked {
                     Text(message).foregroundStyle(Color.quiet).lineLimit(2).minimumScaleFactor(0.85)

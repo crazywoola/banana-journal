@@ -92,7 +92,10 @@ struct NativeJournalEditor {
                 }
                 applyingText = false
             }
-            if model.focused != view.hasFocus || model.insertion != nil {
+            // Read both bindings even on initial autofocus. Otherwise SwiftUI
+            // can miss the very first toolbar tap in an empty quick capture.
+            let hasInsertion = model.insertion != nil
+            if model.focused != view.hasFocus || hasInsertion {
                 scheduleUpdate(in: view)
             }
         }
@@ -176,6 +179,17 @@ private struct MarkdownEdit {
     let range: NSRange
     let replacement: String
     let selection: NSRange
+
+    // A second tap after typing leaves the auto-paired brackets. Moving the
+    // caret must not create an undo step or delete the previous character.
+    static func topicExit(_ token: String, in text: String, selection: NSRange) -> NSRange? {
+        guard token == "[[", selection.length == 0, let caret = Range(selection, in: text)?.lowerBound,
+              text[caret...].hasPrefix("]]") else { return nil }
+        let prefix = text[..<caret]
+        guard let bracket = prefix.lastIndex(where: { $0 == "[" || $0 == "]" || $0.isNewline }),
+              prefix[...bracket].hasSuffix("[["), prefix.index(after: bracket) != caret else { return nil }
+        return NSRange(location: selection.location + 2, length: 0)
+    }
 
     static func make(_ token: String, in text: String, selection: NSRange) -> Self? {
         guard !token.isEmpty, let bounds = Range(selection, in: text) else { return nil }
@@ -462,8 +476,13 @@ final class JournalTextView: NSTextView {
     }
 
     func insertAtSelection(_ value: String) {
-        guard !hasComposition,
-              let edit = MarkdownEdit.make(value, in: string, selection: selectedRange()),
+        guard !hasComposition else { return }
+        if let caret = MarkdownEdit.topicExit(value, in: string, selection: selectedRange()) {
+            setSelectedRange(caret)
+            scrollRangeToVisible(caret)
+            return
+        }
+        guard let edit = MarkdownEdit.make(value, in: string, selection: selectedRange()),
               shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
         breakUndoCoalescing()
         let styled = NSAttributedString(string: edit.replacement, attributes: typingAttributes)
@@ -608,6 +627,7 @@ final class JournalTextView: NSTextView {
             case "\r": bridge?.submit(from: self); return true
             case "b": insertAtSelection("**"); return true
             case "i": insertAtSelection("*"); return true
+            case "k": insertAtSelection("[["); return true
             default: break
             }
         }
@@ -724,8 +744,13 @@ final class JournalTextView: UITextView {
     }
 
     func insertAtSelection(_ value: String) {
-        guard !hasComposition,
-              let edit = MarkdownEdit.make(value, in: contents, selection: selectedRange) else { return }
+        guard !hasComposition else { return }
+        if let caret = MarkdownEdit.topicExit(value, in: contents, selection: selectedRange) {
+            selectedRange = caret
+            scrollRangeToVisible(caret)
+            return
+        }
+        guard let edit = MarkdownEdit.make(value, in: contents, selection: selectedRange) else { return }
         selectedRange = edit.range
         if edit.replacement.isEmpty { deleteBackward() } else { insertText(edit.replacement) }
         selectedRange = edit.selection
@@ -787,7 +812,7 @@ final class JournalTextView: UITextView {
     }
 
     override var keyCommands: [UIKeyCommand]? {
-        let commands = [("\r", "保存记录"), ("b", "加粗"), ("i", "斜体")]
+        let commands = [("\r", "保存记录"), ("b", "加粗"), ("i", "斜体"), ("k", "插入话题")]
         return (super.keyCommands ?? []) + commands.map { input, title in
             let command = UIKeyCommand(input: input, modifierFlags: .command, action: #selector(handleShortcut(_:)))
             command.discoverabilityTitle = title
@@ -801,6 +826,7 @@ final class JournalTextView: UITextView {
         case "\r": bridge?.submit(from: self)
         case "b": insertAtSelection("**")
         case "i": insertAtSelection("*")
+        case "k": insertAtSelection("[[")
         default: break
         }
     }

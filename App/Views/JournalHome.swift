@@ -8,7 +8,7 @@ struct JournalHome: View {
     @State private var selectedTopic: String?
     @State private var topicFilter = TopicManager.Filter()
     @State private var topicPosition: String?
-    @State private var graphCenter: String?
+    @State private var graphTrail = GraphTrail()
     @State private var importNow = false
 
     var body: some View {
@@ -40,9 +40,7 @@ struct JournalHome: View {
         }
         #endif
         .foregroundStyle(Color.ink)
-        .onChange(of: book.feed) {
-            if case .topic(let name) = book.feed { graphCenter = name }
-        }
+        .onChange(of: book.graphSession) { graphTrail.clear() }
         .onChange(of: book.showSetup) {
             if !book.showSetup && importNow { book.showSettings = true }
         }
@@ -54,9 +52,11 @@ struct JournalHome: View {
                                    set: { book.showWeek = $0 })) { ReviewPanel() }
         .overlay(alignment: .bottom) {
             if let text = book.message {
-                Text(text).padding(.horizontal, 18).padding(.vertical, 10)
-                    .background(Color.ink, in: Capsule()).foregroundStyle(Color.paper)
-                    .padding(.bottom, 25)
+                Text(text).font(JournalStyle.TypeStyle.body).multilineTextAlignment(.center)
+                    .padding(.horizontal, JournalStyle.Space.regular).padding(.vertical, 10)
+                    .background(Color.ink, in: RoundedRectangle(cornerRadius: JournalStyle.Radius.card))
+                    .foregroundStyle(Color.paper).frame(maxWidth: JournalStyle.panelWidth)
+                    .padding(JournalStyle.Space.regular).allowsHitTesting(false)
                     .task(id: text) {
                         try? await Task.sleep(for: .seconds(3))
                         if !Task.isCancelled { book.message = nil }
@@ -71,13 +71,25 @@ struct JournalHome: View {
     @ViewBuilder private var mainColumn: some View {
         if book.activePage == .journal {
             VStack(spacing: 0) {
-                #if os(iOS)
-                if !book.writing { mobileBar.disabled(book.editing != nil) }
-                #endif
+                if !book.writing {
+                    #if os(iOS)
+                    if book.showSearch || !readingFeed {
+                        mobileBar.disabled(book.editing != nil || book.composingText)
+                    } else {
+                        feedHeader
+                    }
+                    #else
+                    if readingFeed { feedHeader }
+                    #endif
+                }
                 GeometryReader { viewport in
                     journal.environment(\.writingHeight, viewport.size.height)
                 }
             }
+            #if os(iOS)
+            .journalEdgeBack(enabled: book.canNavigate && !book.showSearch && (readingFeed || book.feed.day != nil),
+                             action: book.goBack)
+            #endif
         } else {
             GeometryReader { bounds in
                 workspace(width: bounds.size.width)
@@ -93,26 +105,79 @@ struct JournalHome: View {
         #endif
     }
 
+    // Keep writing controls out of the way when browsing a collection or searching.
+    private var readingFeed: Bool {
+        switch book.feed {
+        case .all, .day: hasFilters
+        default: true
+        }
+    }
+
+    private var feedHeader: some View {
+        let title: String
+        switch book.feed {
+        case .all: title = hasSearch ? "搜索结果" : "心情筛选"
+        case .day(let date): title = JournalDate.label(date, today: book.today)
+        default: title = book.feed.title
+        }
+        return pageHeader(title, back: "返回" + book.returnTitle, action: book.goBack) {
+            if case .topic(let name) = book.feed, book.topicOrigin != .graph {
+                ToolButton(icon: JournalIcon.graph, label: "查看主题图谱", size: 17) { book.openGraph(for: name) }
+            }
+            #if os(iOS)
+            ToolButton(icon: JournalIcon.search, label: "搜索", size: 17) {
+                book.focusEditor = false
+                book.showSearch = true
+            }
+            #endif
+            if book.feed != .trash && !book.readOnly {
+                ToolButton(icon: JournalIcon.compose, label: book.draftVisible ? "收起草稿" : "写一条记录",
+                           active: book.draftVisible, size: 17) {
+                    book.draftVisible.toggle()
+                    book.focusEditor = book.draftVisible
+                    if book.draftVisible { book.jump += 1 }
+                }
+            }
+        }
+        .frame(maxWidth: JournalStyle.readingWidth)
+        .padding(.horizontal, readingInset).padding(.top, JournalStyle.windowInset)
+        .padding(.bottom, JournalStyle.Space.medium)
+    }
+
+    private func pageHeader<Actions: View>(_ title: String, back: String, action: @escaping () -> Void,
+                                            @ViewBuilder actions: () -> Actions) -> some View {
+        HStack(spacing: JournalStyle.Space.small) {
+            ToolButton(icon: JournalIcon.back, label: back, size: 17, action: action)
+                .keyboardShortcut("[", modifiers: .command)
+            Text(verbatim: title).font(JournalStyle.TypeStyle.heading).foregroundStyle(Color.ink)
+                .lineLimit(2).truncationMode(.middle).minimumScaleFactor(0.8).help(title)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            HStack(spacing: JournalStyle.Space.tight) {
+                actions()
+                #if os(iOS)
+                ToolButton(icon: JournalIcon.sidebar, label: "打开侧边栏", size: 18) { book.showSidebar = true }
+                #endif
+            }.fixedSize()
+        }
+        .frame(minHeight: JournalStyle.actionHeight)
+        .disabled(!book.canNavigate)
+    }
+
     private func workspace(width: CGFloat) -> some View {
+        @Bindable var book = book
         let inset = book.activePage == .topics && width < JournalStyle.topicSplit + 2 * JournalStyle.gutter
             ? JournalStyle.Space.regular : JournalStyle.gutter
         let detail = book.activePage == .topics && selectedTopic != nil &&
             width - 2 * inset < JournalStyle.topicBrowserSplit
         let readingColumn = book.activePage == .todos || book.activePage == .discovery
+        let back = {
+            if detail { selectedTopic = nil } else { book.goBack() }
+        }
         return VStack(spacing: JournalStyle.Space.regular) {
-            HStack(spacing: JournalStyle.Space.small) {
-                ToolButton(icon: JournalIcon.back, label: detail ? "返回标签列表" : "返回日记", size: 17) {
-                    if detail { selectedTopic = nil } else { book.openPage(.journal) }
-                }
-                Text(detail ? "标签详情" : book.activePage.rawValue).font(JournalStyle.TypeStyle.heading)
-                    .lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
-                Spacer()
-                #if os(iOS)
-                ToolButton(icon: JournalIcon.sidebar, label: "打开侧边栏", size: 18) { book.showSidebar = true }
-                #endif
-            }
+            pageHeader(detail ? "标签详情" : book.activePage.rawValue,
+                       back: detail ? "返回标签列表" : "返回" + book.returnTitle, action: back) {}
             .frame(maxWidth: readingColumn ? JournalStyle.readingWidth : .infinity)
-            .disabled(!book.canNavigate)
             Group {
                 switch book.activePage {
                 case .topics:
@@ -120,7 +185,10 @@ struct JournalHome: View {
                 case .todos:
                     TodoPage()
                 case .graph:
-                    TopicGraphView(entries: book.entries, revision: book.libraryRevision, graphCenter: $graphCenter) { name in book.select(.topic(name)) }
+                    TopicGraphView(entries: book.entries, revision: book.libraryRevision, graphCenter: $book.graphCenter) { name in
+                        book.select(.topic(name), retainingSource: true)
+                    }
+                    .environment(graphTrail)
                 case .discovery:
                     ScrollView {
                         DiscoveryPage()
@@ -137,6 +205,9 @@ struct JournalHome: View {
         .padding(.horizontal, readingColumn ? readingInset : inset)
         .padding(.top, JournalStyle.windowInset)
         .padding(.bottom, JournalStyle.Space.medium)
+        #if os(iOS)
+        .journalEdgeBack(enabled: book.canNavigate, action: back)
+        #endif
     }
 
     #if os(iOS)
@@ -175,13 +246,14 @@ struct JournalHome: View {
         return ScrollViewReader { scroller in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if !book.writing { dateBar.disabled(book.editing != nil || book.composingText) }
+                    if !book.writing && !readingFeed { dateBar.disabled(book.editing != nil || book.composingText) }
                     if book.readOnly {
                         Text("日记处于只读状态，已暂停同步。").foregroundStyle(.orange).padding()
-                    } else if book.feed != .trash && book.editing == nil {
+                    } else if book.feed != .trash && book.editing == nil && (!readingFeed || book.writing || book.draftVisible) {
                         NewRecordComposer()
+                            .padding(.top, readingFeed && !book.writing ? JournalStyle.Space.regular : 0)
                     }
-                    if !book.writing && (!book.entries.isEmpty || hasFilters) {
+                    if !book.writing && (!results.isEmpty || hasFilters || book.feed.day != nil) {
                         feedBar(results.count).disabled(book.editing != nil || book.composingText)
                     }
                     if results.isEmpty && book.searching && !book.writing {
@@ -208,7 +280,7 @@ struct JournalHome: View {
                 }
                 .frame(maxWidth: book.writing ? JournalStyle.writingWidth : JournalStyle.readingWidth)
                 #if os(macOS)
-                .padding(.horizontal, readingInset).padding(.top, book.writing ? 0 : 30)
+                .padding(.horizontal, readingInset).padding(.top, book.writing || readingFeed ? 0 : 30)
                 #else
                 .padding(.horizontal, book.writing ? JournalStyle.Space.medium : readingInset).padding(.top, book.writing ? 0 : 4)
                 #endif
@@ -266,10 +338,8 @@ struct JournalHome: View {
                     }
                 HStack(spacing: JournalStyle.Space.small) {
                     Text(JournalDate.weekday(date))
-                    if let origin = book.topicOrigin {
-                        returnLink(origin.rawValue) { book.openPage(origin) }
-                    } else if book.feed != .all || hasFilters {
-                        returnLink("全部") { book.select(.all) }
+                    if book.feed != .all {
+                        returnLink(book.returnTitle, action: book.goBack)
                     } else if !book.readOnly {
                         templates
                     }
@@ -323,13 +393,13 @@ struct JournalHome: View {
         @Bindable var book = book
         return VStack(alignment: .leading, spacing: JournalStyle.Space.small) {
             HStack(spacing: JournalStyle.Space.small) {
-                Text(book.feed.title)
-                    .font(JournalStyle.TypeStyle.section).foregroundStyle(Color.ink)
-                    .lineLimit(1).truncationMode(.middle).help(book.feed.title)
-                    .accessibilityAddTraits(.isHeader)
-                if book.searching && count > 0 {
-                    ProgressView().controlSize(.small).frame(minWidth: 24, minHeight: 21)
+                if readingFeed {
+                    Text("\(count) 条记录").monospacedDigit().font(JournalStyle.TypeStyle.label)
+                        .foregroundStyle(Color.quiet).lineLimit(1)
+                    if book.searching && count > 0 { ProgressView().controlSize(.small) }
                 } else {
+                    Text(book.feed.title).font(JournalStyle.TypeStyle.section).foregroundStyle(Color.ink)
+                        .lineLimit(1).accessibilityAddTraits(.isHeader)
                     JournalCount(value: count).fixedSize()
                 }
                 Spacer(minLength: 1)
@@ -368,7 +438,8 @@ struct JournalHome: View {
                 }
             }
         }
-        .padding(.top, book.editing == nil ? JournalStyle.Space.large : 6)
+        .padding(.top, readingFeed && !book.draftVisible ? 0 :
+                    (book.editing == nil ? JournalStyle.Space.large : 6))
         .padding(.bottom, JournalStyle.Space.medium)
     }
 
@@ -425,32 +496,48 @@ struct JournalHome: View {
                         .padding(.horizontal, JournalStyle.Space.small).frame(minHeight: JournalStyle.actionHeight)
                 }.buttonStyle(JournalActionStyle())
             } else if hasFilters {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: JournalStyle.Space.medium) { noMatches }.fixedSize()
-                    VStack(spacing: JournalStyle.Space.small) { noMatches }
+                JournalPageEmpty(title: "没有匹配的记录", detail: "换个关键词，或清除筛选再看看。",
+                                 icon: JournalIcon.search, actionTitle: "清除筛选") {
+                    book.query = ""
+                    book.moodFilter = nil
+                    book.showSearch = false
                 }
             } else {
-                Image(systemName: JournalIcon.file)
-                    .font(.system(size: 24, weight: .medium)).foregroundStyle(Color.leaf)
-                    .frame(width: 56, height: 56).background(Color.selection, in: Circle())
-                Text(book.feed == .trash ? "回收站是空的" :
-                     book.feed == .starred ? "还没有星标记录" :
-                     book.feed == .unfiled ? "已经全部整理好了" :
-                     book.feed.day != nil ? "这一天还没有记录" : "没有匹配的记录")
-                    .foregroundStyle(Color.quiet)
+                switch book.feed {
+                case .starred:
+                    JournalPageEmpty(title: "还没有星标记录", detail: "点一下记录右上角的星星，以后就能在这里找到它。",
+                                     icon: JournalIcon.star, actionTitle: "查看全部记录") { book.select(.all) }
+                case .trash:
+                    JournalPageEmpty(title: "回收站是空的", detail: "移到这里的记录可以恢复到原来的日期。", icon: JournalIcon.trash)
+                case .unfiled:
+                    JournalPageEmpty(title: "已经全部整理好了", detail: "没有标签或主题的记录会出现在这里。",
+                                     icon: JournalIcon.unfiled, actionTitle: "查看全部记录") { book.select(.all) }
+                case .topic:
+                    JournalPageEmpty(title: "没有匹配的记录", detail: "这个主题可能已更名，或关联的记录已移到回收站。",
+                                     icon: JournalIcon.tag, actionTitle: "查看标签") { book.openPage(.topics) }
+                case .day, .all:
+                    JournalPageEmpty(title: book.feed == .all ? "还没有记录" : "这一天还没有记录",
+                                     detail: book.readOnly ? "当前日记为只读。" : "用上面的输入框记下一件小事。", icon: JournalIcon.file)
+                }
             }
-        }.font(JournalStyle.TypeStyle.body).frame(maxWidth: .infinity).padding(.top, 26)
-    }
-
-    @ViewBuilder private var noMatches: some View {
-        HStack(spacing: JournalStyle.Space.small) {
-            Image(systemName: JournalIcon.search).foregroundStyle(Color.leaf).accessibilityHidden(true)
-            Text("没有匹配的记录").foregroundStyle(Color.quiet)
-        }
-        Button("清除筛选") { book.query = ""; book.moodFilter = nil }
-            .buttonStyle(JournalButton(primary: false))
+        }.font(JournalStyle.TypeStyle.body).frame(maxWidth: .infinity).padding(.top, JournalStyle.Space.large)
     }
 }
+
+#if os(iOS)
+private extension View {
+    // A short edge zone keeps horizontal drags on the graph and text selection
+    // independent of page navigation. Vertical scrolls never pop a page.
+    func journalEdgeBack(enabled: Bool, action: @escaping () -> Void) -> some View {
+        contentShape(Rectangle()).simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
+            let travel = drag.translation
+            guard enabled, drag.startLocation.x <= 22, travel.width > 80,
+                  travel.width > abs(travel.height) * 2 else { return }
+            action()
+        }, including: enabled ? .all : .subviews)
+    }
+}
+#endif
 
 // Isolate per-keystroke observation from the potentially large timeline.
 private struct NewRecordComposer: View {

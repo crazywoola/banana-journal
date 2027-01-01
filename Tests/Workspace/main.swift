@@ -129,6 +129,58 @@ private enum WorkspaceChecks {
         try expect(try current.search(fresh) == [next.id], "New index is not searchable")
     }
 
+    static func subpageNavigation(_ root: URL) async throws {
+        let book = Notebook(directory: root, preferences: prefs())
+        let entry = JournalEntry(day: day, text: "Morning walk #park", mood: "😌", isStarred: true)
+        try expect(book.commit([entry], publish: false), "Seed a journal for navigation")
+        book.select(.starred)
+        book.query = "walk"
+        book.newestFirst = false
+        book.moodFilter = "😌"
+        book.draft.text = "Still writing"
+        book.draftVisible = true
+        book.openPage(.topics)
+        try expect(book.returnTitle == "星标记录", "Identify the collection that opened tag management")
+        book.openGraph(for: "park")
+        let session = book.graphSession
+        try expect(book.graphCenter == "park" && book.returnTitle == "标签管理", "Graph is centered on the selected tag")
+        book.select(.topic("park"), retainingSource: true)
+        try expect(book.topicOrigin == .graph && book.visible.map(\.id) == [entry.id], "Show unfiltered graph sources")
+        book.startEditing(entry)
+        book.goBack()
+        book.openGraph(for: "other")
+        try expect(book.activePage == .journal && book.graphCenter == "park", "Navigation cannot abandon an edit")
+        book.finishEditing()
+        book.goBack()
+        try expect(book.activePage == .graph && book.graphSession == session, "Graph traversal survives opening records")
+        book.goBack()
+        try expect(book.activePage == .topics, "Graph must return to tag details before leaving the browser")
+        book.goBack()
+        try await waitForIndex(book)
+        try expect(book.activePage == .journal && book.feed == .starred && book.query == "walk" &&
+                   book.moodFilter == "😌" && !book.newestFirst && book.visible.map(\.id) == [entry.id],
+                   "Returning to the original collection must restore filters, sort and results")
+        try expect(book.draftVisible && book.draft.text == "Still writing", "Preserve the existing draft")
+        book.openPage(.discovery)
+        book.discoveryPosition = 2
+        book.select(.day(day), retainingSource: true)
+        try expect(book.returnTitle == "发现", "A date opened from Discovery remembers its source")
+        book.goBack()
+        try expect(book.activePage == .discovery && book.discoveryPosition == 2, "Keep the group after a day visit")
+        book.openPage(.todos)
+        book.goBack()
+        try expect(book.feed == .starred && book.activePage == .journal, "Sidebar workspaces are peers")
+        book.select(.topic("park"), retainingSource: true)
+        book.openGraph(for: "other")
+        try expect(book.graphSession != session, "Opening a different external topic starts a new graph trail")
+        book.select(.trash)
+        book.goBack()
+        try expect(book.activePage == .journal && book.feed == .all && book.query.isEmpty,
+                   "Selecting a collection directly must not leave hidden routes")
+        book.flushDraft()
+        try await waitForIndex(book)
+    }
+
     static func editWhileSearching(_ root: URL) async throws {
         let book = Notebook(directory: root, preferences: prefs())
         let a = JournalEntry(day: day, text: "apple")
@@ -220,7 +272,9 @@ private enum WorkspaceChecks {
         let workspace = book.workspaceID
         let oldDraft = book.draft.id
         book.openPage(.graph)
-        book.select(.topic("测试"))
+        book.graphCenter = "测试"
+        book.discoveryPosition = 2
+        book.select(.topic("测试"), retainingSource: true)
         book.openPage(.discovery)
         book.query = old
         book.newestFirst = false
@@ -242,6 +296,7 @@ private enum WorkspaceChecks {
         try expect(book.unfiled.isEmpty && book.openTodos.isEmpty && book.topics.isEmpty &&
                    book.taggedNames.isEmpty && book.frequentTopics.isEmpty, "Stale catalogs")
         try expect(book.activePage == .journal && book.topicOrigin == nil && book.feed == .all, "Navigation was not reset")
+        try expect(book.graphCenter == nil && book.discoveryPosition == 0 && book.returnTitle == "全部", "Clear subpage history")
         try expect(book.query.isEmpty && book.moodFilter == nil && book.newestFirst && !book.sidebarHidden, "Filters and layout")
         try expect(book.draft.id != oldDraft && book.draft.text.isEmpty && book.draft.mood == nil &&
                    book.draft.day == nil && book.draft.edit == nil, "Stale composer state")
@@ -690,6 +745,7 @@ private enum WorkspaceChecks {
             try marker.write(to: external)
             try sourceRelease()
             try await staleSearch(root.appending(path: "search"))
+            try await subpageNavigation(root.appending(path: "navigation"))
             try await editWhileSearching(root.appending(path: "editing-search"))
             try await todoRoundTrip(root.appending(path: "todo-topics"))
             try await frequentTopics(root.appending(path: "frequent-topics"))

@@ -270,6 +270,33 @@ struct JournalMoodPicker: View {
     }
 }
 
+struct JournalPageEmpty: View {
+    let title: String
+    let detail: String
+    let icon: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: JournalStyle.Space.small) {
+            Image(systemName: icon).font(.system(size: 22, weight: .medium))
+                .foregroundStyle(Color.leaf).frame(width: 52, height: 52)
+                .background(Color.selection, in: Circle())
+                .padding(.bottom, JournalStyle.Space.tight).accessibilityHidden(true)
+            Text(title).font(JournalStyle.TypeStyle.section).foregroundStyle(Color.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(detail).font(JournalStyle.TypeStyle.body).lineSpacing(3)
+                .foregroundStyle(Color.quiet).frame(maxWidth: 360)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action).buttonStyle(JournalButton(primary: false))
+                    .padding(.top, JournalStyle.Space.small)
+            }
+        }
+        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        .padding(JournalStyle.Space.regular).frame(maxWidth: .infinity)
+    }
+}
+
 struct JournalCount: View {
     let value: Int
     var active = false
