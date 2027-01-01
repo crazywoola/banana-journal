@@ -5,7 +5,7 @@
 
 **Banana Journal (蕉记) is an open-source Markdown journal for Mac and iPhone.** Jot down a thought and the app saves it in a daily file on your device. Write and search offline without an account. Import existing Logseq journals and optionally sync through iCloud Drive.
 
-**[Download for Mac](https://github.com/crazywoola/banana-journal/releases/download/v1.8.0/BananaJournal-1.8.0-universal.dmg)** · [Try it online](https://banana.verismo.work/?lang=en) · [Watch the 48-second demo](https://banana.verismo.work/?lang=en#video)
+**[Download for Mac](https://github.com/crazywoola/banana-journal/releases/download/v1.9.0/BananaJournal-1.9.0-universal.dmg)** · [Try it online](https://banana.verismo.work/?lang=en) · [Watch the 50-second demo](https://banana.verismo.work/?lang=en#video)
 
 ## Start with one entry
 
@@ -15,7 +15,7 @@ Tap Record (记录) or press **⌘ Return** to save. Return inserts a new line. 
 
 When the egret returns, choose Reference Entry (引用日记) and search for “binoculars” to link your new observation to the original. Tap `#CityWalks` to retrace your steps or choose `Birding` in the knowledge graph to find the walks most worth revisiting.
 
-The demo follows a birding walk through the city. It shows the Chinese interface with English subtitles and uses sample AI responses.
+Tap 话题 or press **⌘K**, type a topic name, then repeat the action to keep writing. You can also select “Birding” and turn it into `[[Birding]]`.
 
 To add a task, write `- [ ] Send the weekly report` in an entry. In Tasks (待办事项), pick today, tomorrow or a week from today, or choose a date on the calendar and turn on Set Time (指定时间). You can also append `SCHEDULED: 2026-12-31 09:30` to the line. Check it off when you’re done.
 
@@ -28,12 +28,19 @@ The app interface is currently in Simplified Chinese on both platforms.
 | Mac · macOS 14 or later | Open the universal DMG and drag 蕉记 into Applications. Supports Apple silicon and Intel. From 1.4 onward, choose 蕉记 → 检查更新… to check for updates. |
 | iPhone · iOS 17 or later | Build from source with Xcode on a Mac. |
 
-**[1.8.0 release notes and checksum](https://github.com/crazywoola/banana-journal/releases/tag/v1.8.0)** · Build 13
+**[1.9.0 release notes and checksum](https://github.com/crazywoola/banana-journal/releases/tag/v1.9.0)** · Build 14
 
-- **Link a topic** with the 话题 button or ⌘K. Type “Birding” and tap again to keep writing. You can also select a word to turn it into `[[Birding]]`.
-- **Go back one step** with ⌘[ on Mac or a swipe from the left edge on iPhone. Your search, mood filter and sort order stay in place.
-- **Find tasks** by keyword, entry date or scheduled time. Group counts update as you type.
-- **Read related entries** one after another in Discover. Visit the graph and return to the same group.
+## Roam
+
+Open 漫游 in the sidebar. The 50-second film *Back to the Sea* follows five ways to revisit a journal, using fictional entries and English subtitles.
+
+| Section | What you can do |
+| --- | --- |
+| Year (年历) | Pick a day on the writing heatmap to read that day’s journal. |
+| Letters (来信) | Revisit an entry, starting with past anniversaries. Write a reply that links back to the original. |
+| Film roll (相册) | Browse photos and videos by journal month. Tap a date to read the entry. |
+| Collections (选集) | Save a filter as a book that updates as you write. Rules stay on this device. Removing a collection keeps its entries. |
+| Sketch (画笺) | Draw with a finger or mouse and save a PNG as a separate entry for today. |
 
 ## Frequently asked questions
 

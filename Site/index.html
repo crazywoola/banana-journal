@@ -27,6 +27,8 @@
     <symbol id="hash" viewBox="0 0 24 24"><path d="M10 3 6 21M18 3l-4 18M4 8h17M3 16h17"/></symbol>
     <symbol id="link" viewBox="0 0 24 24"><path d="M9.5 14.5 14.5 9.5m-7 2-2.4 2.4a4 4 0 0 0 5.6 5.6l2.4-2.4m-2.2-10 2.4-2.4a4 4 0 0 1 5.6 5.6l-2.4 2.4"/></symbol>
     <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="zoom" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M10 7v6M7 10h6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
   </svg>
@@ -55,12 +57,12 @@
         </h1>
         <p data-en="Write it down while it’s fresh. No sign-up, no need to organize first. On Mac and iPhone, each day gets its own Markdown file.">想到就记，一句话也好。无需注册，不用先想好归哪一类。在 Mac 和 iPhone 上，每天的记录都会存成一份 Markdown 文件。</p>
         <div class="actions">
-          <a class="download" href="https://github.com/crazywoola/banana-journal/releases/download/v1.8.0/BananaJournal-1.8.0-universal.dmg">
+          <a class="download" href="https://github.com/crazywoola/banana-journal/releases/download/v1.9.0/BananaJournal-1.9.0-universal.dmg">
             <svg aria-hidden="true"><use href="#apple"/></svg><span data-en="Download for Mac">下载 Mac 版</span>
           </a>
-          <a href="#video" class="watch"><svg aria-hidden="true"><use href="#play"/></svg><span data-en="Watch demo">观看视频</span><small>0:48</small></a>
+          <a href="#video" class="watch"><svg aria-hidden="true"><use href="#play"/></svg><span data-en="Watch demo">观看视频</span><small>0:50</small></a>
         </div>
-        <div class="requirements"><a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.8.0">v1.8.0</a> · macOS 14+ · <span data-en="Apple silicon &amp; Intel">Apple 芯片与 Intel</span></div>
+        <div class="requirements"><a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.9.0">v1.9.0</a> · macOS 14+ · <span data-en="Apple silicon &amp; Intel">Apple 芯片与 Intel</span></div>
       </div>
       <img class="painting" src="assets/hills.png" width="2172" height="724" fetchpriority="high" alt="">
     </section>
@@ -93,7 +95,7 @@
             <textarea id="draft" rows="2" maxlength="3000" required aria-label="试写一条日记" data-label="Write a sample entry" placeholder="这一刻，你在想什么？"></textarea>
             <div class="tools">
               <button type="button" id="tag" aria-label="插入标签" data-label="Insert a tag"><svg aria-hidden="true"><use href="#hash"/></svg></button>
-              <button type="button" id="topic" aria-label="插入双链" data-label="Insert a topic link"><svg aria-hidden="true"><use href="#link"/></svg></button>
+              <button type="button" id="topic" aria-label="插入话题" data-label="Insert a topic"><span data-en="[[ Topic ]]">[[ 话题 ]]</span></button>
               <span class="key">⌘ ↵</span>
               <button type="submit" id="add" data-en="Save">记录</button>
             </div>
@@ -107,63 +109,88 @@
     </section>
 
     <section class="release wrap" aria-labelledby="updates">
-      <div class="film" id="video">
-        <div class="player">
+      <div class="film">
+        <div class="release-title">
+          <h2 id="updates" data-en="Meet Roam">在日记里漫游</h2>
+          <a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.9.0"><span data-en="v1.9.0 notes">v1.9.0 更新说明</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        </div>
+        <div id="video" class="player">
           <video id="intro-film" width="1920" height="1080" preload="none" controls playsinline
                  poster="assets/intro-poster.webp" src="assets/intro-zh.mp4"
-                 aria-label="蕉记演示，记录城市散步时的观鸟见闻。中文画面，可选英文字幕。" data-label="Banana Journal demo, birding on a city walk. Chinese interface with English subtitles.">
+                 aria-label="再去一次海边。50 秒看蕉记的漫游功能，中文字幕，英文字幕可选。" data-label="Back to the Sea. A 50-second tour of Roam in Banana Journal, with Chinese text and optional English subtitles.">
             <track kind="subtitles" label="English" srclang="en" src="assets/intro-en.vtt">
             <track kind="subtitles" label="简体中文" srclang="zh-Hans" src="assets/intro-zh.vtt">
           </video>
           <button type="button" id="play-film" hidden>
-            <span><svg aria-hidden="true"><use href="#play"/></svg><span id="play-label" data-en="Play demo">播放介绍</span><small>0:48</small></span>
+            <span><svg aria-hidden="true"><use href="#play"/></svg><span id="play-label" data-en="Play demo">播放介绍</span><small>0:50</small></span>
           </button>
         </div>
         <div class="film-info">
-          <span data-en="Birding on a city walk · English subtitles · Sample AI responses">城市散步与观鸟 · 中文画面，英文字幕 · AI 回答仅作示例</span>
-          <a href="assets/intro-zh.mp4" download="BananaJournal-demo.mp4"><svg aria-hidden="true"><use href="#save"/></svg><span data-en="Download video">下载视频</span></a>
+          <span data-en="Back to the Sea · EN captions">再去一次海边 · 中英字幕</span>
+          <a href="assets/intro-zh.mp4" download="BananaJournal-1.9.0.mp4"><svg aria-hidden="true"><use href="#save"/></svg><span data-en="Download video">下载视频</span></a>
         </div>
       </div>
       <div class="changes">
-        <div class="release-title">
-          <h2 id="updates" data-en="What’s new">最新功能</h2>
-          <a href="https://github.com/crazywoola/banana-journal/releases/tag/v1.8.0"><span data-en="v1.8.0 notes">v1.8.0 更新说明</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <div class="roam-tabs" role="tablist" aria-label="漫游功能预览" data-label="Preview Roam features">
+          <button type="button" role="tab" id="tab-almanac" data-roam="almanac" aria-selected="true" aria-controls="preview-almanac">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 14h1m3 0h1m3 0h1m-9 3h1m3 0h1"/></svg><span data-en="Year">年历</span>
+          </button>
+          <button type="button" role="tab" id="tab-letter" data-roam="letter" aria-selected="false" aria-controls="preview-letter" tabindex="-1">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="15" rx="3"/><path d="m3 7 8 6a2 2 0 0 0 2 0l8-6m-18 12 6-7m6 0 6 7"/></svg><span data-en="Letters">来信</span>
+          </button>
+          <button type="button" role="tab" id="tab-filmroll" data-roam="filmroll" aria-selected="false" aria-controls="preview-filmroll" tabindex="-1">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h18M3 16h18M8 3v5m4-5v5m4-5v5M8 16v5m4-5v5m4-5v5"/></svg><span data-en="Album">相册</span>
+          </button>
+          <button type="button" role="tab" id="tab-collections" data-roam="collections" aria-selected="false" aria-controls="preview-collections" tabindex="-1">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="4" height="16" rx="1"/><rect x="8" y="4" width="4" height="16" rx="1"/><path d="m13 6 4-1 4 14-4 1ZM3 8h4m1 8h4"/></svg><span data-en="Shelf">选集</span>
+          </button>
+          <button type="button" role="tab" id="tab-sketch" data-roam="sketch" aria-selected="false" aria-controls="preview-sketch" tabindex="-1">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4q2-2 4 0t0 4L9 19l-6 2 2-6Zm-2 2 4 4M5 15l4 4m4 2h8"/></svg><span data-en="Sketch">画笺</span>
+          </button>
         </div>
-        <ul>
-          <li>
-            <svg viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#dce7ec" stroke="none" d="M5 21Q6 6 22 5T44 20Q48 39 29 42T5 21"/>
-              <path d="M15 12h-5v24h5m6-24h-4v24h4m6-24h4v24h-4m6-24h5v24h-5"/>
-            </svg>
-            <div><h3 data-en="Link a topic in one tap">一点就能写话题</h3>
-            <p data-en="Tap 话题 or press ⌘K, type “Birding” and tap again to keep writing. You can link selected text, too.">点「话题」或按 ⌘K，输入「观鸟」，再点一次就能接着写。选中已有文字也能直接变成话题。</p></div>
-          </li>
-          <li>
-            <svg viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#fae5a4" stroke="none" d="M4 29Q-1 12 16 6Q35 0 43 17T34 42Q12 50 4 29"/>
-              <circle cx="23" cy="24" r="6"/><circle cx="12" cy="13" r="3"/><circle cx="36" cy="16" r="3"/><circle cx="30" cy="37" r="3"/><path d="m14 15 5 5m9 1 5-3m-7 11 3 5"/>
-            </svg>
-            <div><h3 data-en="Retrace your steps">从图谱回到原处</h3>
-            <p data-en="Go from a tag to the graph and into an entry. Press ⌘[ on Mac or swipe from the left edge on iPhone to step back.">从标签进入图谱，再打开一篇日记。按 ⌘[ 或在 iPhone 从屏幕左缘右滑，逐级回到刚才的位置。</p></div>
-          </li>
-          <li>
-            <svg viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#d9e7cb" stroke="none" d="M3 24Q5 6 20 4T44 18Q49 35 31 42T3 24"/>
-              <rect x="9" y="9" width="27" height="29" rx="4"/><path d="m14 18 3 3 6-7m-9 14h6"/><circle cx="32" cy="30" r="7"/><path d="m37 35 5 5"/>
-            </svg>
-            <div><h3 data-en="Find a task by date or time">按日期和时间找待办</h3>
-            <p data-en="Search by keyword, entry date or scheduled time. Group counts update as you type.">搜「望远镜」、记下它的日期，或计划出发的时间。各组待办数量随搜索结果更新。</p></div>
-          </li>
-          <li>
-            <svg viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#f5dac7" stroke="none" d="M3 22Q8 3 27 5T45 26Q40 46 19 43T3 22"/>
-              <path d="M24 15Q18 10 8 12v23q10-2 16 3 6-5 16-3V12q-10-2-16 3v23M13 20l6 1m-6 5 6 1m10-6 6-1m-6 7 6-1"/>
-            </svg>
-            <div><h3 data-en="Read related entries together">把几篇日记连起来读</h3>
-            <p data-en="Choose a group in Discover and flip through related entries. Explore the graph and return to the same group.">在「发现」里选一组相关日记，逐篇翻读。中途打开图谱，回来还能接着读。</p></div>
-          </li>
-        </ul>
+        <div id="preview-almanac" role="tabpanel" aria-labelledby="tab-almanac">
+          <a class="roam-preview" href="assets/roam-almanac.webp" aria-label="放大年历截图" data-label="Enlarge Year screenshot">
+            <img src="assets/roam-almanac.webp" loading="lazy" width="900" height="650" alt="年历上的写作热力图和所选日期的记录" data-alt="Writing activity and entries for a selected day">
+            <svg aria-hidden="true"><use href="#zoom"/></svg>
+          </a>
+          <p data-en="The darker the square, the more entries you wrote. Pick a date to see what happened that day.">颜色越深，那天写下的记录越多。点开一个深绿色的格子，看看那天发生了什么。</p>
+        </div>
+        <div id="preview-letter" role="tabpanel" aria-labelledby="tab-letter" hidden>
+          <a class="roam-preview" href="assets/roam-letter.webp" aria-label="放大来信截图" data-label="Enlarge Letters screenshot">
+            <img src="assets/roam-letter.webp" loading="lazy" width="900" height="650" alt="带风景邮票和日期邮戳的旧日来信" data-alt="A past entry on a letter with a landscape stamp and postmark">
+            <svg aria-hidden="true"><use href="#zoom"/></svg>
+          </a>
+          <p data-en="An old entry arrives as a letter. Start a reply in your draft with a link to the original.">一篇旧日记，变成一封寄给今天的信。点「写回信」，引用原文，写下此刻的回答。</p>
+        </div>
+        <div id="preview-filmroll" role="tabpanel" aria-labelledby="tab-filmroll" hidden>
+          <a class="roam-preview" href="assets/roam-filmroll.webp" aria-label="放大相册截图" data-label="Enlarge Album screenshot">
+            <img src="assets/roam-filmroll.webp" loading="lazy" width="900" height="650" alt="相册中按月排列的海边影像" data-alt="Seaside photos grouped by month in the album">
+            <svg aria-hidden="true"><use href="#zoom"/></svg>
+          </a>
+          <p data-en="Flip through photos and videos by month. Find the egret landing and tap the date to read the story.">按月翻看照片和视频。找到白鹭落下的那一帧，点日期就能读到当天的故事。</p>
+        </div>
+        <div id="preview-collections" role="tabpanel" aria-labelledby="tab-collections" hidden>
+          <a class="roam-preview" href="assets/roam-collections.webp" aria-label="放大选集截图" data-label="Enlarge collection screenshot">
+            <img src="assets/roam-collections.webp" loading="lazy" width="900" height="650" alt="用关键词和话题筛选日记的选集书架" data-alt="A shelf of collections filtered by keyword and topic">
+            <svg aria-hidden="true"><use href="#zoom"/></svg>
+          </a>
+          <p data-en="Save a collection for “egret” and every new entry with that word will join it automatically.">用「白鹭」做关键词，存一本海边选集。以后再写到白鹭，新日记也会自动收进来。</p>
+        </div>
+        <div id="preview-sketch" role="tabpanel" aria-labelledby="tab-sketch" hidden>
+          <a class="roam-preview" href="assets/roam-sketch.webp" aria-label="放大画笺截图" data-label="Enlarge Sketch screenshot">
+            <img src="assets/roam-sketch.webp" loading="lazy" width="900" height="650" alt="画笺上的手绘帆船和画笔工具" data-alt="A drawing of a sailboat and the sketch tools">
+            <svg aria-hidden="true"><use href="#zoom"/></svg>
+          </a>
+          <p data-en="Sketch the sail while it’s still in sight. Save it as an image in today’s journal.">趁帆船还没驶远，随手画下它的轮廓。保存后，画就留在当天的日记里。</p>
+        </div>
       </div>
+      <dialog id="roam-zoom" aria-labelledby="zoom-title">
+        <div class="zoom-bar">
+          <h3 id="zoom-title"></h3>
+          <button type="button" aria-label="关闭预览" data-label="Close preview" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+        </div>
+        <div class="zoom-image" tabindex="0"><img alt=""></div>
+      </dialog>
     </section>
 
     <section class="card-section wrap" id="cards" aria-labelledby="card-heading">
@@ -239,7 +266,7 @@
         </details>
         <details>
           <summary><span data-en="How do I install and update on Mac?">Mac 上如何安装和更新？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p data-en="Open the DMG and drag Banana Journal into Applications. In Settings, check for updates or verify that you have version 1.8.0 (build 13).">打开 DMG，把「蕉记」拖入「应用程序」。在「设置」里可以检查更新，或核对当前版本是否为 1.8.0（构建号 13）。</p>
+          <p data-en="Open the DMG and drag Banana Journal into Applications. In Settings, check for updates or verify that you have version 1.9.0 (build 14).">打开 DMG，把「蕉记」拖入「应用程序」。在「设置」里可以检查更新，或核对当前版本是否为 1.9.0（构建号 14）。</p>
         </details>
         <details id="iphone">
           <summary><span data-en="How can I use it on iPhone?">如何在 iPhone 上使用？</span><svg aria-hidden="true"><use href="#plus"/></svg></summary>

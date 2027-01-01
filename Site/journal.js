@@ -139,6 +139,10 @@ function localize() {
     node.dataset.zh ??= node.textContent
     node.textContent = t(node.dataset.zh, node.dataset.en)
   }
+  for (const image of document.querySelectorAll('[data-alt]')) {
+    image.dataset.zh ??= image.alt
+    image.alt = t(image.dataset.zh, image.dataset.alt)
+  }
   for (const node of document.querySelectorAll('[data-label]')) {
     node.dataset.original ??= node.getAttribute('aria-label')
     node.setAttribute('aria-label', t(node.dataset.original, node.dataset.label))
@@ -201,6 +205,49 @@ document.querySelector('.watch').addEventListener('click', event => {
 })
 playFilm.addEventListener('click', startFilm)
 
+const roamTabs = [...document.querySelectorAll('[data-roam]')]
+function showRoam(tab) {
+  for (const item of roamTabs) {
+    const active = item === tab
+    item.setAttribute('aria-selected', active)
+    item.tabIndex = active ? 0 : -1
+    byId(item.getAttribute('aria-controls')).hidden = !active
+  }
+}
+for (const tab of roamTabs) {
+  tab.onclick = () => showRoam(tab)
+  tab.onkeydown = event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    const index = roamTabs.indexOf(tab)
+    const count = roamTabs.length
+    const next = { ArrowLeft: (index + count - 1) % count, ArrowRight: (index + 1) % count, Home: 0, End: count - 1 }
+    if (!Object.hasOwn(next, event.key)) return
+    event.preventDefault()
+    const target = roamTabs[next[event.key]]
+    showRoam(target)
+    target.focus()
+  }
+}
+
+const zoom = byId('roam-zoom')
+zoom.querySelector('button').onclick = () => zoom.close()
+zoom.onclick = event => {
+  if (event.target === zoom) zoom.close()
+}
+for (const link of document.querySelectorAll('.roam-preview')) {
+  link.onclick = event => {
+    if (!zoom.showModal || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    event.preventDefault()
+    const preview = zoom.querySelector('img')
+    const image = link.querySelector('img')
+    preview.alt = image.alt
+    preview.src = image.getAttribute('src')
+    byId('zoom-title').textContent = byId(link.parentElement.getAttribute('aria-labelledby')).textContent.trim()
+    zoom.showModal()
+    zoom.querySelector('.zoom-image').scrollTo(0, 0)
+  }
+}
+
 const paperButtons = document.querySelectorAll('[data-paper]')
 for (const button of paperButtons) {
   button.addEventListener('click', () => {
@@ -221,8 +268,23 @@ byId('language').onclick = event => {
 }
 for (const id of ['all', 'favorites']) byId(id).onclick = () => select(id)
 search.oninput = () => { render(); feed.scrollTop = 0 }
+// Leave marked text to the input method and keep the caret on mobile toolbar taps.
+let composing = false
+const editingButtons = [byId('tag'), byId('topic'), byId('add')]
+function setComposing(active) {
+  composing = active
+  for (const button of editingButtons) button.disabled = active
+}
+draft.addEventListener('compositionstart', () => setComposing(true))
+draft.addEventListener('compositionend', () => setComposing(false))
+for (const button of editingButtons) {
+  button.onpointerdown = event => {
+    if (document.activeElement === draft) event.preventDefault()
+  }
+}
 byId('writer').onsubmit = event => {
   event.preventDefault()
+  if (composing) return
   if (!draft.value.trim()) {
     draft.focus()
     return
@@ -234,24 +296,51 @@ byId('writer').onsubmit = event => {
   draft.focus({ preventScroll: true })
 }
 draft.onkeydown = event => {
-  if (event.key === 'Enter' && !event.isComposing && (event.metaKey || event.ctrlKey)) {
+  if (composing || event.isComposing || event.keyCode === 229) return
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
     event.preventDefault()
     byId('writer').requestSubmit()
+  } else if (event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    insertTopic()
   }
 }
 
-function wrapSelection(left, right) {
-  const start = draft.selectionStart
-  const end = draft.selectionEnd
-  const text = draft.value.slice(start, end)
-  draft.focus()
-  if (draft.value.length + left.length + right.length > draft.maxLength) return
-  draft.setRangeText(left + text + right, start, end)
-  const offset = start + left.length + text.length + (text ? right.length : 0)
-  draft.setSelectionRange(offset, offset)
+function editDraft(start, end, replacement, caret, length = 0) {
+  if (composing) return
+  draft.focus({ preventScroll: true })
+  if (draft.value.length - (end - start) + replacement.length > draft.maxLength) return
+  draft.setRangeText(replacement, start, end)
+  draft.setSelectionRange(caret, caret + length)
 }
-byId('tag').onclick = () => wrapSelection('#', '')
-byId('topic').onclick = () => wrapSelection('[[', ']]')
+
+function insertTopic() {
+  if (composing) return
+  const { value, selectionStart: start, selectionEnd: end } = draft
+  const before = value.slice(0, start)
+  const selected = value.slice(start, end)
+  if (value.startsWith(']]', end)) {
+    if (!selected && /\[\[[^\[\]\n]+$/.test(before)) {
+      draft.focus({ preventScroll: true })
+      draft.setSelectionRange(end + 2, end + 2)
+      return
+    }
+    if (before.endsWith('[[')) {
+      editDraft(start - 2, end + 2, selected, start - 2, selected.length)
+      return
+    }
+  }
+  if (selected.startsWith('[[') && selected.endsWith(']]')) {
+    editDraft(start, end, selected.slice(2, -2), start, selected.length - 4)
+    return
+  }
+  editDraft(start, end, '[[' + selected + ']]', start + 2, selected.length)
+}
+byId('tag').onclick = () => {
+  const { selectionStart: start, selectionEnd: end } = draft
+  editDraft(start, start, '#', end + 1)
+}
+byId('topic').onclick = insertTopic
 byId('export').onclick = () => {
   const markdown = entries.map(item => '## ' + item.time + '\n\n' + content(item) + '\n').join('\n')
   const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))

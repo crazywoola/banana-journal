@@ -73,6 +73,16 @@ for anchor in ["updates", "video", "cards", "own-ai"]:
     assert homepage.count(f'id="{anchor}"') == 1
 assert 'href="#own-ai"' in homepage and 'id="own-ai"' in homepage
 assert "Journals" in homepage.split('id="own-ai"')[1].split("</details>")[0]
+roam = ["almanac", "letter", "filmroll", "collections", "sketch"]
+assert re.findall(r'data-roam="([a-z]+)"', homepage) == roam
+for section in roam:
+    assert homepage.count(f'aria-controls="preview-{section}"') == 1
+    assert homepage.count(f'id="preview-{section}"') == 1
+    assert homepage.count(f'aria-labelledby="tab-{section}"') == 1
+    filename = f"assets/roam-{section}.webp"
+    assert f'src="{filename}"' in homepage and f'href="{filename}"' in homepage
+    assert (site / filename).read_bytes()[8:12] == b"WEBP", f"Missing Roam preview for {section}"
+assert f'download="BananaJournal-{version}.mp4"' in homepage
 papers = re.findall(r'data-paper="([a-z]+)"', homepage)
 assert papers == ["hills", "apricot", "ink"]
 for paper in papers:

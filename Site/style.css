@@ -111,6 +111,8 @@ form { padding: 17px 16px 13px; border: 1px solid #dce1d5; border-radius: 17px; 
 .tools { margin-top: 7px; gap: 4px }
 .tools button, .save-star { display: grid; place-items: center; color: var(--olive); width: 35px; height: 35px; border-radius: 9px }
 .tools svg { width: 20px; height: 20px }
+.tools #topic { width: auto; padding-inline: 8px; color: var(--green); font-size: 14px; font-weight: 600; white-space: nowrap }
+.tools button:disabled { opacity: .55; cursor: default }
 .key { margin-left: auto; font-size: 13px; color: var(--olive); padding-right: 6px }
 #add { background: var(--green); color: white; font-size: 14px; width: auto; padding-inline: 20px; font-weight: 600; margin-left: 2px }
 #add:hover { background: #183f2a }
@@ -131,7 +133,7 @@ form { padding: 17px 16px 13px; border: 1px solid #dce1d5; border-radius: 17px; 
 
 /* The film keeps its place while the browser loads the first frame. */
 .release, .features, .faq { padding-top: 126px }
-.release { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(340px, 1fr); gap: 6%; align-items: center }
+.release { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(350px, 1fr); gap: 5.5%; align-items: start }
 .player { position: relative; border-radius: 18px; box-shadow: 0 18px 46px -18px #34462b38; background: #eeefe4; isolation: isolate }
 .player::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid #34462b23; pointer-events: none }
 .player video { display: block; width: 100%; height: auto; aspect-ratio: 16/9; border-radius: inherit }
@@ -151,14 +153,52 @@ form { padding: 17px 16px 13px; border: 1px solid #dce1d5; border-radius: 17px; 
 .film-info { margin-top: 10px; font-size: 14px; color: var(--olive) }
 .film-info a, .release-title a { color: var(--green); white-space: nowrap; font-weight: 500; min-height: 40px }
 .film-info a:hover, .release-title a:hover { text-decoration: underline; text-underline-offset: 4px }
-.release-title { margin-bottom: 26px; font-size: 14px }
+.release-title { margin-bottom: 18px; font-size: 14px; flex-wrap: wrap; row-gap: 0 }
 .release h2, .features h2, .faq h2 { font-size: clamp(32px, 3.45vw, 50px); line-height: 1.35; letter-spacing: -.035em }
-.changes ul { list-style: none; display: grid; gap: 23px; padding: 0; margin: 0 }
-.changes li { display: flex; gap: 16px }
-.changes li svg { color: var(--green); width: 46px; height: 46px }
-.changes h3 { font-size: 18px; line-height: 1.45; font-weight: 600 }
-.changes p { color: var(--olive); font-size: 15px; line-height: 1.65; margin-top: 4px; text-wrap: pretty }
-
+.changes { min-width: 0 }
+.changes p { color: var(--olive); font-size: 15px; line-height: 1.65; text-wrap: balance; margin: 12px 36px 0 0 }
+.roam-tabs { display: flex; gap: 2px; padding: 4px; background: #edeee5; border-radius: 14px 14px 0 0 }
+.roam-tabs button {
+  flex: 1; min-height: 44px; border-radius: 10px; font-size: 15px; font-weight: 550;
+  display: flex; align-items: center; justify-content: center; gap: 7px; color: #506353;
+}
+.roam-tabs button:hover { background: #e1e6da; color: var(--ink) }
+.roam-tabs [aria-selected="true"], .roam-tabs [aria-selected="true"]:hover { color: white; background: var(--green) }
+.roam-tabs button:focus-visible { outline-offset: 1px }
+.changes [role="tabpanel"] { position: relative }
+.roam-preview {
+  display: block; position: relative; cursor: zoom-in; border-radius: 0 0 14px 14px;
+  background: #fcfbf7; box-shadow: 0 16px 32px -21px #34462b30, inset 0 0 0 1px #34462b17;
+}
+/* In the small preview, our live tabs take the place of the screenshot’s own toolbar.
+   Enlarging a screenshot always shows the complete, uncropped Mac window. */
+.roam-preview img {
+  display: block; width: 100%; height: auto; aspect-ratio: 900/580; object-fit: cover;
+  object-position: bottom; border-radius: inherit; border: 1px solid #34462b17; border-top: 0;
+}
+.roam-preview svg {
+  position: absolute; right: 0; top: calc(100% + 8px); width: 32px; height: 32px;
+  padding: 6px; color: var(--green); stroke-width: 1.7; border-radius: 50%;
+}
+.roam-preview:is(:hover, :focus-visible) svg { background: var(--highlight) }
+#roam-zoom { max-width: 96vw; max-height: 94dvh; width: 996px; padding: 0; border-radius: 18px; background: #fcfbf7; color: var(--ink); border: none }
+#roam-zoom::backdrop { background: #101f19aa }
+:root:has(#roam-zoom[open]) { overflow: hidden }
+.zoom-bar { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px 5px 20px; border-bottom: 1px solid var(--line) }
+.zoom-bar h3 { font-size: 17px }
+.zoom-bar button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px }
+.zoom-bar button:hover { background: var(--highlight) }
+.zoom-image { overflow: auto; max-height: calc(94dvh - 55px); overscroll-behavior: contain }
+.zoom-image img { width: 100%; min-width: 680px; height: auto; display: block }
+.zoom-image:focus-visible { outline-offset: -3px }
+@media (max-width: 1160px) {
+  .roam-tabs button { flex-direction: column; font-size: 13px; gap: 4px; padding-block: 7px; line-height: 1.3 }
+  .roam-tabs button svg { width: 19px; height: 19px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes reveal { from { opacity: .6; transform: translateY(4px) } }
+  .changes [role="tabpanel"] { animation: reveal .22s ease-out }
+}
 .card-section { padding-top: 94px }
 .card-studio {
   display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 6%;
@@ -217,11 +257,8 @@ footer .brand, footer .brand:lang(en) { font-size: 18px }
   .intro { width: 46% }
   .actions { gap: 20px }
   .actions .download { padding-inline: 17px }
-  .release { gap: 4%; grid-template-columns: minmax(0, 1.2fr) minmax(315px, 1fr) }
+  .release { gap: 4%; grid-template-columns: 1.17fr 1fr }
   .release-title { margin-bottom: 18px }
-  .changes ul { gap: 16px }
-  .changes li { gap: 11px }
-  .changes li svg { width: 39px; height: 39px }
   .changes p { font-size: 14px }
   .film-info { font-size: 13px }
   nav a[href="#features"] { display: none }
@@ -271,10 +308,8 @@ footer .brand, footer .brand:lang(en) { font-size: 18px }
   .caption { font-size: 12px; margin-top: 20px }
   .release, .features, .faq { padding-top: 80px }
   .release { display: flex; flex-direction: column; align-items: stretch; gap: 46px }
-  .changes ul { gap: 22px }
-  .changes li { gap: 14px }
   .changes p { font-size: 15px }
-  .release-title { margin-bottom: 24px }
+  .release-title { margin-bottom: 16px }
   .chapters, .faq { display: block }
   .chapters { margin-top: 38px }
   .chapters article + article { margin-top: 35px }
@@ -293,6 +328,7 @@ footer .brand, footer .brand:lang(en) { font-size: 18px }
   .sheet { padding: 16px 14px }
   .release h2, .features h2, .faq h2 { font-size: 29px }
   .film-info { font-size: 12px; margin-top: 4px }
+  .film-info:lang(en) { gap: 5px }
   .player { border-radius: 13px }
   .caption { align-items: baseline; line-height: 1.55 }
   .caption svg { position: relative; top: 2px }
@@ -318,6 +354,7 @@ footer .brand, footer .brand:lang(en) { font-size: 18px }
   .actions:lang(en) .download { padding-inline: 8px }
   .requirements { font-size: 11px }
   .features h2, .release h2 { font-size: 26px }
+  .film-info:lang(en) { font-size: 11px }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto }
